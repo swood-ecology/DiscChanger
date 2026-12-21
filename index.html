@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Album Shuffle</title>
+    <meta name="description" content="Plays the albums in your Spotify library in random order, each one from first track to last." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Album Shuffle" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="brand">Album Shuffle</span>
+      <nav class="topbar-actions" id="account" aria-label="Account" hidden>
+        <button type="button" class="chip" id="device-button">Choose a device</button>
+        <button type="button" class="chip chip-quiet" id="sign-out">Sign out</button>
+      </nav>
+    </header>
+
+    <div class="banner" id="banner" role="alert" hidden>
+      <p id="banner-text"></p>
+      <div class="banner-actions">
+        <button type="button" class="link-button" id="banner-action" hidden></button>
+        <button type="button" class="link-button" id="banner-close">Dismiss</button>
+      </div>
+    </div>
+
+    <main id="main">
+      <!-- Shown until a Client ID is pasted into config.js -->
+      <section class="view view-narrow" id="view-setup" hidden>
+        <h1 class="display">Three steps before your first shuffle</h1>
+        <ol class="steps">
+          <li>
+            Create an app in the
+            <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a>.
+            When it asks which APIs you’ll use, tick Web API.
+          </li>
+          <li>Add this exact address as a redirect URI: <code data-redirect-uri></code></li>
+          <li>Copy the app’s Client ID into <code>config.js</code>, then reload this page.</li>
+        </ol>
+      </section>
+
+      <section class="view view-narrow" id="view-signin" hidden>
+        <h1 class="display">Shuffle albums, not songs.</h1>
+        <p class="lede">
+          Album Shuffle plays the albums saved in your Spotify library in random order, each one from first track to last.
+        </p>
+        <button type="button" class="button" id="sign-in">Connect Spotify</button>
+        <p class="fine">
+          Needs Spotify Premium. If Spotify says the redirect URI is invalid, add
+          <code data-redirect-uri></code> to your app’s redirect URIs in the Spotify Developer Dashboard.
+        </p>
+      </section>
+
+      <section class="view view-narrow" id="view-loading" hidden>
+        <h1 class="display">Reading your library</h1>
+        <p class="lede" id="loading-text">Getting your saved albums from Spotify…</p>
+        <div class="meter"><div class="meter-fill" id="loading-meter"></div></div>
+      </section>
+
+      <section class="view" id="view-main" hidden>
+        <div class="start" id="start" hidden>
+          <div class="crate" id="crate" aria-hidden="true"></div>
+          <h1 class="display" id="start-title">Your albums, shuffled whole.</h1>
+          <p class="lede" id="start-lede">
+            Album Shuffle puts your saved albums in random order and plays each one start to finish. It writes that order
+            into a private Spotify playlist called <span data-playlist-name></span>, so the music keeps going after you
+            close this page.
+          </p>
+          <p class="lede" id="start-empty" hidden>
+            In Spotify, save a few albums to your library with the + button, then refresh your library here.
+          </p>
+        </div>
+
+        <div class="player" id="player" hidden>
+          <div class="now">
+            <div class="deck" id="deck">
+              <div class="disc" aria-hidden="true"><div class="disc-face"></div></div>
+              <img class="sleeve" id="now-cover" alt="" width="640" height="640" />
+            </div>
+
+            <p class="position" id="now-position"></p>
+            <h1 class="album-title" id="now-title"></h1>
+            <p class="album-artist" id="now-artist"></p>
+            <p class="album-year" id="now-year"></p>
+
+            <div class="track" id="track">
+              <div class="track-line">
+                <span class="track-name" id="now-track"></span>
+                <span class="track-count" id="now-track-count"></span>
+              </div>
+              <div class="meter meter-thin"><div class="meter-fill" id="now-progress"></div></div>
+            </div>
+
+            <p class="hint" id="shuffle-hint" hidden>
+              Spotify’s own shuffle is on, so songs will jump between albums.
+              <button type="button" class="link-button" id="fix-shuffle">Turn it off</button>
+            </p>
+
+            <div class="controls">
+              <button type="button" class="control" id="prev-album" aria-label="Previous album" title="Previous album">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.5h2v13h-2zM13 6.5v11L6.5 12zM20.5 6.5v11L14 12z" /></svg>
+                <span>Album</span>
+              </button>
+              <button type="button" class="control" id="prev-track" aria-label="Previous song" title="Previous song">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h2.2v13H6zM18.5 6v12L9.5 12z" /></svg>
+                <span>Song</span>
+              </button>
+              <button type="button" class="control control-main" id="play-pause" aria-label="Play" title="Play">
+                <svg viewBox="0 0 24 24" aria-hidden="true" id="icon-play"><path d="M8 5v14l11-7z" /></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" id="icon-pause" hidden><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+              </button>
+              <button type="button" class="control" id="next-track" aria-label="Next song" title="Next song">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.8 5.5H18v13h-2.2zM5.5 6v12l9-6z" /></svg>
+                <span>Song</span>
+              </button>
+              <button type="button" class="control" id="next-album" aria-label="Next album" title="Next album">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 5.5h2v13h-2zM11 6.5v11l6.5-5.5zM3.5 6.5v11L10 12z" /></svg>
+                <span>Album</span>
+              </button>
+            </div>
+
+            <p class="now-link"><a id="now-open" href="https://open.spotify.com" target="_blank" rel="noopener">Open this album in Spotify</a></p>
+          </div>
+
+          <section class="queue" aria-labelledby="queue-heading">
+            <h2 id="queue-heading">Album order</h2>
+            <ol id="queue-list"></ol>
+          </section>
+        </div>
+
+        <section class="shuffle-panel" id="shuffle-panel" aria-labelledby="shuffle-heading">
+          <h2 id="shuffle-heading">New shuffle</h2>
+          <div class="settings">
+            <label class="field">
+              <span>Albums per shuffle</span>
+              <select id="album-count">
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="0">All</option>
+              </select>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="include-singles" />
+              <span>Include singles and EPs</span>
+            </label>
+          </div>
+          <button type="button" class="button" id="shuffle-button">Shuffle albums</button>
+          <p class="fine library-line">
+            <span id="library-text"></span>
+            <button type="button" class="link-button" id="refresh-library">Refresh library</button>
+          </p>
+        </section>
+      </section>
+    </main>
+
+    <dialog class="sheet" id="device-dialog" aria-labelledby="device-heading">
+      <h2 id="device-heading">Play on</h2>
+      <p class="fine" id="device-empty" hidden>
+        No devices found. Open Spotify on your phone, computer or speaker, then refresh.
+      </p>
+      <ul class="device-list" id="device-list"></ul>
+      <div class="sheet-actions">
+        <button type="button" class="link-button" id="device-refresh">Refresh</button>
+        <button type="button" class="button button-small" id="device-close">Done</button>
+      </div>
+    </dialog>
+
+    <footer class="footer">
+      Album Shuffle v0.1. Music, album art and album details come from
+      <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a>.
+    </footer>
+  </body>
+</html>

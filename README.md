@@ -1,4 +1,4 @@
-# Album Shuffle (v0)
+# Album Shuffle (v0.1)
 
 Plays the albums saved in your Spotify library in random order, each one from first track to last.
 
@@ -13,7 +13,7 @@ Spotify's API can't queue a whole album, and anything you add to the queue jumps
 3. Writes that sequence into one private playlist in your account called **Album Shuffle** (it is rewritten every time you shuffle, so don't add songs to it).
 4. Plays that playlist with Spotify's own shuffle turned off.
 
-Because Spotify itself is playing a normal playlist, music keeps going after you close the page or lock your phone. The page shows the current album and the album order, and lets you skip to the previous or next album or jump to any album in the list.
+Because Spotify itself is playing a normal playlist, music keeps going after you close the page or lock your phone. The page shows the current album and the album order. You can skip to the previous or next song or album, or jump to any album in the list. See `CHANGELOG.md` for what changed in each version.
 
 ## What you need
 
@@ -56,9 +56,21 @@ Open Spotify on your phone or computer, select **Connect Spotify**, approve, the
 4. Back in the Spotify dashboard, open your app's **Settings → Edit**, add your live address as a second redirect URI, **including the trailing slash**, for example `https://album-shuffle-yourname.netlify.app/`, and save. (If you're not sure what to enter, open the live site before signing in: the sign-in screen shows the exact address.)
 5. Open the address on your phone and select **Connect Spotify**.
 
-To update the site later, drag the folder onto the drop area on the project's **Deploys** page.
+To update the site later, drag the folder onto the drop area on the project's **Deploys** page, or link the project to GitHub (next section) so it updates itself.
 
 **Other hosts work too.** Anything that serves static files over HTTPS will do, for example GitHub Pages, Cloudflare Pages or Vercel. On GitHub Pages the redirect URI includes the repository name, like `https://yourname.github.io/album-shuffle/`.
+
+## Keeping the code on GitHub
+
+GitHub keeps every version of your code, and once Netlify is linked to it, every change you save on GitHub goes live by itself: no more dragging folders.
+
+1. On <https://github.com>, select **New repository**. Name it (for example `discchanger`), choose Public or Private, and leave "Add a README" unticked, because this folder already has one. Select **Create repository**.
+2. On the empty repository's page, select **uploading an existing file**. Open the `album-shuffle` folder and drag everything inside it (the files and the `js` folder, not the outer folder itself) onto the page, then select **Commit changes**.
+3. In Netlify, open your project's configuration, find **Continuous deployment**, and select **Link repository**. Choose GitHub, allow Netlify access to the repository, and pick it. Leave the build command empty; `netlify.toml` tells Netlify there's nothing to build.
+
+Your address and Spotify redirect URI stay the same. From then on, to publish a change, upload the changed files to GitHub (**Add file → Upload files**, then **Commit changes**) and Netlify updates the site within a minute.
+
+Public or private repository both work. Nothing in the code is secret: the Client ID in `config.js` is meant to be visible, and the app never uses a Client Secret. Don't ever commit your Client Secret to GitHub.
 
 ## 4. On your phone
 
@@ -82,6 +94,8 @@ Apps on Spotify's Personal tier can be used by the app owner plus up to five oth
 | `js/player.js` | Writes the playlist and controls playback |
 | `js/tint.js` | Picks a color from the album cover for the page tint |
 | `js/app.js` | Connects the screens to everything above |
+| `netlify.toml` | Tells Netlify there's no build step |
+| `CHANGELOG.md` | What changed in each version |
 
 ## Good to know
 
@@ -106,5 +120,3 @@ The shuffle logic in `js/shuffle.js` takes any list of albums, so the next versi
 - **v2, genres:** Spotify's album objects don't carry useful genres, but artists do. Look up each album's artists with Get Several Artists (available again for Personal-tier apps since December 2026), cache their genres, and filter albums by them.
 - **v3, your own files:** Spotify can't play files from your phone or iCloud, so the app would have to play those itself (an HTML audio player for files you pick, or more realistically a native iPhone app) and hand off between Spotify and local playback at album boundaries.
 - **v4, more services:** each service has its own sign-in and player (Apple Music has MusicKit JS for the web, for example). Note that letting the general public use a Spotify-connected app needs Spotify's Business tier, which requires a registered, verified business.
-# DiscChanger
-# DiscChanger
