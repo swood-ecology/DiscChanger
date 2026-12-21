@@ -41,7 +41,8 @@ export function currentUser() {
 }
 
 // Builds a new shuffle, writes it to the playlist and starts playing it.
-export async function createShuffle(albums, { albumCount, deviceId, onStep } = {}) {
+// `sourceName` is shown in the player, e.g. "your library" or a playlist name.
+export async function createShuffle(albums, { albumCount, deviceId, onStep, sourceName = null } = {}) {
   const { albums: picked, uris } = buildShuffle(albums, { albumCount });
   if (picked.length === 0) throw new Error("There are no albums to shuffle. Save some albums in Spotify, then refresh your library.");
 
@@ -63,6 +64,7 @@ export async function createShuffle(albums, { albumCount, deviceId, onStep } = {
     albums: picked,
     uris,
     current: 0,
+    sourceName,
   };
   saveSession(session);
 

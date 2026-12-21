@@ -1,6 +1,6 @@
-# Album Shuffle (v0.1)
+# Album Shuffle (v1)
 
-Plays the albums saved in your Spotify library in random order, each one from first track to last.
+Plays albums in random order, each one from first track to last: either the albums saved in your Spotify library, or the albums in one of your playlists.
 
 It's a static web page: plain HTML, CSS and JavaScript with no build step and no server. You sign in with Spotify, press **Shuffle albums**, and music starts on whichever device has Spotify open (your phone, computer, a speaker, the car).
 
@@ -13,7 +13,17 @@ Spotify's API can't queue a whole album, and anything you add to the queue jumps
 3. Writes that sequence into one private playlist in your account called **Album Shuffle** (it is rewritten every time you shuffle, so don't add songs to it).
 4. Plays that playlist with Spotify's own shuffle turned off.
 
-Because Spotify itself is playing a normal playlist, music keeps going after you close the page or lock your phone. The page shows the current album and the album order. You can skip to the previous or next song or album, or jump to any album in the list. See `CHANGELOG.md` for what changed in each version.
+Because Spotify itself is playing a normal playlist, music keeps going after you close the page or lock your phone. ### Album playlists
+
+The **Album playlists** page lists your own Spotify playlists. Open one to see the albums in it, add albums from your library or from a Spotify search, or remove albums. Adding an album adds all its songs. You can also make a new album playlist there.
+
+To play one, choose it under **Shuffle from** (or select **Shuffle this playlist** on its page). Album Shuffle groups the playlist's songs by album, puts each album back in its own track order, and shuffles the albums. If you've taken a song out of an album, it stays out.
+
+Album playlists are ordinary Spotify playlists, so they're on all your devices, anyone you've added to the app sees their own, and you can also edit them in the Spotify app. A playlist you already have of whole albums (say, Christmas albums) works as it is.
+
+### The player
+
+The page shows the current album and the album order. You can skip to the previous or next song or album, or jump to any album in the list. See `CHANGELOG.md` for what changed in each version.
 
 ## What you need
 
@@ -90,6 +100,8 @@ Apps on Spotify's Personal tier can be used by the app owner plus up to five oth
 | `js/auth.js` | Spotify sign-in (Authorization Code with PKCE) and token refresh |
 | `js/api.js` | Spotify Web API calls, with retry on rate limits |
 | `js/library.js` | Reads and caches your saved albums |
+| `js/playlists.js` | Lists, reads and edits album playlists, and searches Spotify for albums |
+| `js/albums.js` | Turns Spotify data into albums, and groups a playlist's songs by album |
 | `js/shuffle.js` | The album-shuffle logic (no network, easy to test and reuse) |
 | `js/player.js` | Writes the playlist and controls playback |
 | `js/tint.js` | Picks a color from the album cover for the page tint |
@@ -99,7 +111,7 @@ Apps on Spotify's Personal tier can be used by the app owner plus up to five oth
 
 ## Good to know
 
-- **Only saved albums count.** Songs you liked one by one aren't included. In Spotify, save an album with the **+** button on its page.
+- **Your library means saved albums.** Songs you liked one by one aren't included when you shuffle your library. In Spotify, save an album with the **+** button on its page, or put it in an album playlist.
 - **Spotify's own shuffle must stay off.** Album Shuffle turns it off when it starts playing and shows a warning with a fix if it gets turned back on.
 - **The page checks what's playing** about every 15 seconds while it's open and in front, and not at all when it's hidden. Spotify limits how many requests Personal-tier apps can make. If you see a message that Spotify has paused requests, music keeps playing and the controls come back later.
 - **Unavailable tracks** (greyed out in Spotify) are skipped by Spotify as usual.
@@ -116,7 +128,7 @@ Apps on Spotify's Personal tier can be used by the app owner plus up to five oth
 
 The shuffle logic in `js/shuffle.js` takes any list of albums, so the next versions mostly change which albums go in:
 
-- **v1, album playlists:** save named lists of album IDs (in the browser first, or later in a small backend so they sync between devices), add an album picker, and pass the chosen list to the same shuffle.
+- **v1, album playlists:** done. Album playlists are stored as Spotify playlists.
 - **v2, genres:** Spotify's album objects don't carry useful genres, but artists do. Look up each album's artists with Get Several Artists (available again for Personal-tier apps since December 2026), cache their genres, and filter albums by them.
 - **v3, your own files:** Spotify can't play files from your phone or iCloud, so the app would have to play those itself (an HTML audio player for files you pick, or more realistically a native iPhone app) and hand off between Spotify and local playback at album boundaries.
 - **v4, more services:** each service has its own sign-in and player (Apple Music has MusicKit JS for the web, for example). Note that letting the general public use a Spotify-connected app needs Spotify's Business tier, which requires a registered, verified business.

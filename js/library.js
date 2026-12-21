@@ -4,6 +4,7 @@
 
 import { spotify } from "./api.js";
 import { store } from "./storage.js";
+import { describeAlbum } from "./albums.js";
 
 const CACHE_KEY = "library.v1";
 
@@ -39,32 +40,19 @@ export async function fetchLibrary(onProgress) {
 
 // Keeps only what Album Shuffle needs from Spotify's album object.
 async function normalizeAlbum(album) {
+  return { ...describeAlbum(album), tracks: await albumTrackUris(album) };
+}
+
+// An album's songs in order. The saved-albums response includes up to 50
+// tracks; longer albums (box sets, big holiday compilations) need more pages.
+export async function albumTrackUris(album) {
   let tracks = album.tracks?.items ?? [];
-  const totalTracks = album.tracks?.total ?? album.total_tracks ?? tracks.length;
-
-  // The saved-albums response includes up to 50 tracks. Fetch the rest
-  // for longer albums (box sets, big holiday compilations).
-  while (tracks.length < totalTracks) {
+  let more = album.tracks ? Boolean(album.tracks.next) || tracks.length < (album.tracks.total ?? 0) : true;
+  while (more) {
     const page = await spotify.albumTracks(album.id, tracks.length);
-    const more = page?.items ?? [];
-    if (more.length === 0) break;
-    tracks = tracks.concat(more);
+    const items = page?.items ?? [];
+    tracks = tracks.concat(items);
+    more = items.length > 0 && Boolean(page?.next);
   }
-
-  const playable = tracks.filter((track) => track?.uri && !track.is_local);
-  const images = [...(album.images ?? [])].sort((a, b) => (b.width ?? 0) - (a.width ?? 0));
-  const thumb = [...images].reverse().find((image) => (image.width ?? 0) >= 160) ?? images[images.length - 1];
-
-  return {
-    id: album.id,
-    uri: album.uri,
-    name: album.name,
-    artists: (album.artists ?? []).map((artist) => artist.name),
-    type: album.album_type, // "album", "single" or "compilation"
-    year: (album.release_date ?? "").slice(0, 4),
-    image: images[0]?.url ?? null,
-    thumb: thumb?.url ?? null,
-    url: album.external_urls?.spotify ?? null,
-    tracks: playable.map((track) => track.uri),
-  };
+  return tracks.filter((track) => track?.uri && !track.is_local).map((track) => track.uri);
 }

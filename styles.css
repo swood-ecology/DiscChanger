@@ -767,6 +767,248 @@ code {
   color: inherit;
 }
 
+/* ---------------------------------------------------------------- pages */
+
+.tabs {
+  display: flex;
+  gap: 24px;
+  width: 100%;
+  max-width: var(--page);
+  margin: -4px auto 14px;
+  padding: 0 var(--gutter);
+}
+
+.tab {
+  padding: 4px 0 6px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-current="page"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.page-title {
+  max-width: 20ch;
+  margin: 8px 0 10px;
+  font-stretch: 125%;
+  font-weight: 800;
+  font-size: clamp(1.9rem, 5vw, 2.9rem);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.section-title {
+  margin: 0 0 12px;
+  font-stretch: 112%;
+  font-weight: 750;
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.list-title {
+  margin: 22px 0 6px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.back {
+  margin: 0 0 4px;
+  font-size: 0.9375rem;
+}
+
+/* Text inputs share the look of the selects. */
+input[type="text"],
+input[type="search"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--paper) 70%, white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  input[type="text"],
+  input[type="search"] {
+    background: color-mix(in oklab, var(--paper) 80%, white);
+  }
+}
+
+input::placeholder {
+  color: var(--muted);
+}
+
+.inline-form,
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 12px;
+  max-width: 560px;
+  margin: 0 0 36px;
+}
+
+.search-row {
+  margin: 0;
+  align-items: stretch;
+}
+
+.search-row input {
+  flex: 1 1 200px;
+  width: auto;
+}
+
+.field-grow {
+  flex: 1 1 220px;
+}
+
+.field-source select {
+  max-width: min(320px, 80vw);
+}
+
+.filter-field {
+  max-width: 360px;
+  margin-bottom: 10px;
+}
+
+/* Lists of albums and playlists */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows:not(:empty) {
+  border-top: 1.5px solid var(--ink);
+}
+
+.rows > li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 4px;
+}
+
+.row-link {
+  grid-template-columns: 48px minmax(0, 1fr);
+  color: inherit;
+  text-decoration: none;
+}
+
+.row-link:hover {
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+}
+
+.row-thumb {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+}
+
+.row-text {
+  display: grid;
+  min-width: 0;
+}
+
+.row-title,
+.row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-title {
+  font-weight: 650;
+}
+
+.row-sub {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.pill {
+  min-width: 84px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pill:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+}
+
+.pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pill-done {
+  display: inline-grid;
+  place-items: center;
+  border-color: transparent;
+  color: var(--muted);
+  cursor: default;
+}
+
+.show-more {
+  margin-top: 12px;
+}
+
+/* One album playlist */
+.detail-meta {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-bottom: 40px;
+}
+
+.detail-body {
+  display: grid;
+  gap: 44px;
+}
+
+@media (min-width: 920px) {
+  .detail-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 64px;
+    align-items: start;
+  }
+}
+
 /* ---------------------------------------------------------------- device picker */
 
 .sheet {

@@ -23,6 +23,11 @@
       </nav>
     </header>
 
+    <nav class="tabs" id="tabs" aria-label="Pages" hidden>
+      <a class="tab" id="tab-player" href="#">Now playing</a>
+      <a class="tab" id="tab-playlists" href="#playlists">Album playlists</a>
+    </nav>
+
     <div class="banner" id="banner" role="alert" hidden>
       <p id="banner-text"></p>
       <div class="banner-actions">
@@ -65,13 +70,14 @@
       </section>
 
       <section class="view" id="view-main" hidden>
+        <div class="page" id="page-player">
         <div class="start" id="start" hidden>
           <div class="crate" id="crate" aria-hidden="true"></div>
           <h1 class="display" id="start-title">Your albums, shuffled whole.</h1>
           <p class="lede" id="start-lede">
-            Album Shuffle puts your saved albums in random order and plays each one start to finish. It writes that order
-            into a private Spotify playlist called <span data-playlist-name></span>, so the music keeps going after you
-            close this page.
+            Album Shuffle puts albums in random order and plays each one start to finish. It writes that order into a
+            private Spotify playlist called <span data-playlist-name></span>, so the music keeps going after you close
+            this page.
           </p>
           <p class="lede" id="start-empty" hidden>
             In Spotify, save a few albums to your library with the + button, then refresh your library here.
@@ -138,6 +144,12 @@
         <section class="shuffle-panel" id="shuffle-panel" aria-labelledby="shuffle-heading">
           <h2 id="shuffle-heading">New shuffle</h2>
           <div class="settings">
+            <label class="field field-source">
+              <span>Shuffle from</span>
+              <select id="source">
+                <option value="library">Your library</option>
+              </select>
+            </label>
             <label class="field">
               <span>Albums per shuffle</span>
               <select id="album-count">
@@ -148,7 +160,7 @@
                 <option value="0">All</option>
               </select>
             </label>
-            <label class="check">
+            <label class="check" id="singles-field">
               <input type="checkbox" id="include-singles" />
               <span>Include singles and EPs</span>
             </label>
@@ -157,7 +169,72 @@
           <p class="fine library-line">
             <span id="library-text"></span>
             <button type="button" class="link-button" id="refresh-library">Refresh library</button>
+            <a class="link-button" id="edit-source" href="#playlists" hidden>Edit this playlist</a>
           </p>
+        </section>
+        </div>
+
+        <!-- Album playlists: the list -->
+        <section class="page" id="page-playlists" hidden>
+          <h1 class="page-title">Album playlists</h1>
+          <p class="lede">
+            Any of your Spotify playlists can be an album playlist. Album Shuffle plays its albums in random order, each
+            one in its own track order. Your playlists live in Spotify, so they’re on all your devices.
+          </p>
+
+          <form class="inline-form" id="new-playlist-form">
+            <label class="field field-grow">
+              <span>New album playlist</span>
+              <input type="text" id="new-playlist-name" placeholder="Christmas albums" maxlength="100" autocomplete="off" />
+            </label>
+            <button type="submit" class="button button-small" id="new-playlist-button">Create playlist</button>
+          </form>
+
+          <h2 class="section-title">Your playlists</h2>
+          <div class="field filter-field" id="playlist-filter-field" hidden>
+            <input type="search" id="playlist-filter" placeholder="Find a playlist" aria-label="Find a playlist" autocomplete="off" />
+          </div>
+          <p class="fine" id="playlists-status"></p>
+          <ul class="rows" id="playlist-list"></ul>
+        </section>
+
+        <!-- Album playlists: one playlist -->
+        <section class="page" id="page-playlist" hidden>
+          <p class="back"><a href="#playlists">All album playlists</a></p>
+          <h1 class="page-title" id="detail-title">Album playlist</h1>
+          <p class="detail-meta" id="detail-meta"></p>
+          <div class="detail-actions">
+            <button type="button" class="button" id="detail-shuffle">Shuffle this playlist</button>
+            <a id="detail-open" href="https://open.spotify.com" target="_blank" rel="noopener">Open in Spotify</a>
+          </div>
+
+          <div class="detail-body" id="detail-body">
+            <section aria-labelledby="detail-albums-heading">
+              <h2 class="section-title" id="detail-albums-heading">Albums in this playlist</h2>
+              <p class="fine" id="detail-empty" hidden>No albums yet. Use Add albums to find some.</p>
+              <ul class="rows" id="detail-albums"></ul>
+            </section>
+
+            <section aria-labelledby="add-heading">
+              <h2 class="section-title" id="add-heading">Add albums</h2>
+              <form class="search-row" id="album-search-form" role="search">
+                <input type="search" id="album-search" placeholder="Album or artist" aria-label="Album or artist" autocomplete="off" />
+                <button type="submit" class="button button-small">Search Spotify</button>
+              </form>
+              <p class="fine">Typing narrows down your saved albums. Search Spotify finds albums you haven’t saved.</p>
+
+              <div id="search-results-block" hidden>
+                <h3 class="list-title" id="search-heading">From Spotify</h3>
+                <p class="fine" id="search-status"></p>
+                <ul class="rows" id="search-results"></ul>
+              </div>
+
+              <h3 class="list-title">From your library</h3>
+              <p class="fine" id="library-results-status"></p>
+              <ul class="rows" id="library-results"></ul>
+              <button type="button" class="link-button show-more" id="library-more" hidden>Show more</button>
+            </section>
+          </div>
         </section>
       </section>
     </main>
@@ -175,7 +252,7 @@
     </dialog>
 
     <footer class="footer">
-      Album Shuffle v0.1. Music, album art and album details come from
+      Album Shuffle v1. Music, album art and album details come from
       <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a>.
     </footer>
   </body>

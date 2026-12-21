@@ -101,6 +101,12 @@ export const spotify = {
     api("/me/playlists", { method: "POST", body: { name, description, public: false } }),
   replacePlaylistItems: (id, uris) => api(`/playlists/${id}/items`, { method: "PUT", body: { uris } }),
   addPlaylistItems: (id, uris) => api(`/playlists/${id}/items`, { method: "POST", body: { uris } }),
+  playlistItems: (id, offset = 0) => api(`/playlists/${id}/items`, { query: { limit: 100, offset } }),
+  removePlaylistItems: (id, uris) =>
+    api(`/playlists/${id}/items`, { method: "DELETE", body: { items: uris.map((uri) => ({ uri })) } }),
+
+  // Search (Spotify returns at most 10 results per request)
+  searchAlbums: (query) => api("/search", { query: { q: query, type: "album", limit: 10 } }),
 
   // Player (needs Spotify Premium)
   playbackState: () => api("/me/player"),
