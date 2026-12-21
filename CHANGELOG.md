@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.8 (December 21, 2026)
+
+- **Genres load about twice as fast or more.** Your site now looks up several albums on Deezer at once (still under Deezer's limit of about 10 requests a second) instead of waiting for each answer before asking the next, and handles 20 albums per request instead of 6. A 300-album library takes about a minute.
+
 ## v2.7 (December 21, 2026)
 
 - **Genres load up front, with a progress bar.** The first time you open DiscChanger, a "Finding genres" screen follows "Reading your library" and shows how far along it is, so the genre menu is ready when you get to it. You can skip it and start listening; genres keep loading in the background.

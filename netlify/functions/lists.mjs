@@ -75,9 +75,10 @@ export default async (request) => {
 // barcode (UPC), which Spotify provides, or else by title and artist.
 
 const DEEZER = "https://api.deezer.com";
-const DEEZER_SPACING_MS = 200; // Deezer allows about 50 requests per 5 seconds
-const TIME_BUDGET_MS = 7_000; // stop early and let the page send the rest
-const MAX_ALBUMS_PER_REQUEST = 15;
+const DEEZER_SPACING_MS = 125; // at most 8 requests a second; Deezer allows about 10
+const ALBUMS_AT_ONCE = 5; // albums looked up side by side, so waiting on one answer doesn't hold up the rest
+const TIME_BUDGET_MS = 7_000; // stop starting new albums after this; the page sends the rest
+const MAX_ALBUMS_PER_REQUEST = 25;
 
 class DeezerBusy extends Error {}
 
@@ -105,19 +106,24 @@ async function genres(request, store, key) {
     .filter((album) => /^[A-Za-z0-9]+$/.test(album.id));
   if (albums.length === 0) return json({ error: "No albums to look up." }, 400);
 
+  // A few albums at a time. Each album's own requests go one after another;
+  // the shared pacing in deezer() keeps the total under Deezer's limit.
   const started = Date.now();
   const found = {};
   let retryAfter = 0;
-  for (const album of albums) {
-    if (Date.now() - started > TIME_BUDGET_MS) break;
-    try {
-      found[album.id] = { g: await deezerGenres(album), t: Date.now() };
-    } catch (error) {
-      if (!(error instanceof DeezerBusy)) throw error;
-      retryAfter = 5; // Deezer says slow down: the page waits, then sends the rest
-      break;
+  let next = 0;
+  const worker = async () => {
+    while (next < albums.length && !retryAfter && Date.now() - started < TIME_BUDGET_MS) {
+      const album = albums[next++];
+      try {
+        found[album.id] = { g: await deezerGenres(album), t: Date.now() };
+      } catch (error) {
+        if (!(error instanceof DeezerBusy)) throw error;
+        retryAfter = 5; // Deezer says slow down: the page waits, then sends the rest
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(ALBUMS_AT_ONCE, albums.length) }, worker));
 
   if (Object.keys(found).length) await saveGenres(store, key, found);
   return json({
@@ -170,12 +176,14 @@ function genreNames(album) {
     .slice(0, 4);
 }
 
-let nextDeezerAt = 0;
+let nextDeezerSlot = 0;
 
+// Requests start at least DEEZER_SPACING_MS apart, but don't wait for each
+// other to finish: answers from France take a while to reach Netlify.
 async function deezer(path) {
-  const wait = nextDeezerAt - Date.now();
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-  nextDeezerAt = Date.now() + DEEZER_SPACING_MS;
+  const slot = Math.max(Date.now(), nextDeezerSlot);
+  nextDeezerSlot = slot + DEEZER_SPACING_MS;
+  if (slot > Date.now()) await new Promise((resolve) => setTimeout(resolve, slot - Date.now()));
 
   let response;
   try {

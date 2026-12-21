@@ -1,4 +1,4 @@
-# DiscChanger (v2.7)
+# DiscChanger (v2.8)
 
 Listen to albums, like you used to. DiscChanger plays albums in random order, each one from first track to last: the albums saved in your Spotify library, just one genre of them, a DiscChanger playlist (a list of albums you make in the app), or one of your Spotify playlists.
 
@@ -27,7 +27,7 @@ Under **Shuffle from** on the main page:
 
 ### Genres
 
-Spotify doesn't share genres with apps like DiscChanger, so they come from [Deezer](https://www.deezer.com)'s public catalog, which needs no key. The first time you open DiscChanger, right after reading your library, a **Finding genres** screen looks up each saved album on Deezer (by its barcode, which Spotify provides, or else by title and artist) and shows its progress. It takes about two minutes for 300 albums. You can skip it and start listening; genres keep loading in the background, with a small progress bar under "Shuffle from". After that, only newly saved albums are looked up, the same way.
+Spotify doesn't share genres with apps like DiscChanger, so they come from [Deezer](https://www.deezer.com)'s public catalog, which needs no key. The first time you open DiscChanger, right after reading your library, a **Finding genres** screen looks up each saved album on Deezer (by its barcode, which Spotify provides, or else by title and artist) and shows its progress. It takes about a minute for 300 albums. You can skip it and start listening; genres keep loading in the background, with a small progress bar under "Shuffle from". After that, only newly saved albums are looked up, the same way.
 
 Deezer's genres are broad, like a record shop's sections: Pop, Rock, Jazz, Soul & Funk, Classical, and so on, and an album can be in more than one. Deezer has no Christmas section, so albums with Christmas or holiday in the title also count as **Christmas**. For holiday albums with other titles, make a DiscChanger playlist.
 

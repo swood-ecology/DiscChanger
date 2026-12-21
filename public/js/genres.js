@@ -1,7 +1,7 @@
 // Genres for your albums, from Deezer's public music catalog. Spotify doesn't
 // share genres with apps like DiscChanger; Deezer does, without a key. Your
-// DiscChanger site does the asking (netlify/functions/lists.mjs), a dozen
-// albums at a time, and keeps the results under your Spotify account, so each
+// DiscChanger site does the asking (netlify/functions/lists.mjs), 20 albums
+// per request, and keeps the results under your Spotify account, so each
 // album is looked up once and your other devices get the genres straight away.
 //
 // Deezer's genres are broad, like a record shop's sections: Pop, Rock, Jazz,
@@ -13,7 +13,7 @@ import { store } from "./storage.js";
 
 const CACHE_KEY = "albumGenres.deezer.v1"; // { albums: { id: { g: [genres], t } } }
 const LOOK_AGAIN_AFTER_MS = 30 * 24 * 60 * 60 * 1000; // albums Deezer didn't know: try again after 30 days
-const BATCH = 6; // small batches keep the progress bar moving smoothly
+const BATCH = 20; // albums per request to your site (it looks several up at once)
 const CHRISTMAS = /christmas|xmas|holiday|noël|noel|navidad|weihnacht/i;
 
 export class GenreLookupError extends Error {
