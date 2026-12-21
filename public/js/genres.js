@@ -1,15 +1,19 @@
 // Genres for your albums, from MusicBrainz (musicbrainz.org), the free, open
 // music encyclopedia. Spotify doesn't share genres with apps like DiscChanger.
 //
-// MusicBrainz asks every app to make at most one request per second, so the
-// first look-up of a big library takes a few minutes. Results are kept in the
-// browser and on your DiscChanger site, so each album is looked up once and
-// your other devices get the genres without looking them up again.
+// An album's genres are:
+//   - its artist's top genres (most artists on MusicBrainz have some), plus
+//   - the album's own genres, where MusicBrainz has them ("christmas music"),
+//   - plus the broad genre of each style ("indie rock" also counts as "rock").
 //
-// For each album:
-//   1. Find it on MusicBrainz by title and artist (or by barcode) and take
-//      the genres people there have given that album.
-//   2. If the album has none, use the genres of its artist.
+// The look-up runs in two passes: artists first, so nearly every album has a
+// genre within a few minutes, then each album's own genres.
+//
+// MusicBrainz asks every app to make at most one request per second, and is
+// often too busy to answer. DiscChanger keeps to that pace, waits and tries
+// again when it's busy, and saves results in the browser and on your
+// DiscChanger site, so nothing is looked up twice and your other devices get
+// the genres straight away.
 
 import { callSite } from "./lists.js";
 import { store } from "./storage.js";
@@ -17,12 +21,18 @@ import { store } from "./storage.js";
 const MUSICBRAINZ = "https://musicbrainz.org/ws/2";
 const SPACING_MS = 1100; // a little over one request per second
 const GIVE_UP_AFTER_MS = 5 * 60 * 1000; // keep retrying one request this long before pausing
-const INDEX_KEY = "albumGenres.v1"; // album ID → { g: [genres], src, t }
-const ARTISTS_KEY = "mbArtistGenres.v1"; // artist name → { g, t }
+const CACHE_KEY = "genres.v2"; // { albums: { id: { g, t } }, artists: { name: { g, t } } }
 const GENRE_LIST_KEY = "mbGenreList.v1";
 const GENRE_LIST_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const RETRY_NOTHING_AFTER_MS = 60 * 24 * 60 * 60 * 1000; // try albums with no genres again after 60 days
-const MAX_GENRES_PER_ALBUM = 5;
+const RETRY_NOTHING_AFTER_MS = 60 * 24 * 60 * 60 * 1000; // look again after 60 days if nothing was found
+const ALBUM_GENRES = 5; // an album's own genres to keep
+const ARTIST_GENRES = 3; // an artist's genres to keep
+
+// Main genres that styles roll up into: "indie rock" → "rock", "synth-pop" → "pop".
+const BROAD_GENRES = [
+  "rock", "pop", "jazz", "folk", "soul", "blues", "country", "hip hop", "electronic",
+  "metal", "punk", "classical", "r&b", "reggae", "funk", "gospel",
+];
 
 export class MusicBrainzError extends Error {
   constructor(message) {
@@ -32,15 +42,29 @@ export class MusicBrainzError extends Error {
 }
 
 // What's known so far, without asking anyone.
-export function cachedGenreIndex() {
-  return store.get(INDEX_KEY, {});
+export function cachedGenres() {
+  const cached = store.get(CACHE_KEY);
+  return { albums: cached?.albums ?? {}, artists: cached?.artists ?? {} };
+}
+
+// The genres of one album.
+export function albumGenres(album, known) {
+  const own = known.albums[album.id]?.g ?? [];
+  const fromArtist = known.artists[artistKey(album.artists[0])]?.g ?? [];
+  const genres = new Set([...own, ...fromArtist]);
+  for (const genre of [...genres]) {
+    for (const broad of BROAD_GENRES) {
+      if (genre !== broad && (genre.endsWith(` ${broad}`) || genre.endsWith(`-${broad}`))) genres.add(broad);
+    }
+  }
+  return [...genres];
 }
 
 // Every genre in your library, biggest first: [{ genre, albumIds }].
-export function genresInLibrary(albums, index) {
+export function genresInLibrary(albums, known) {
   const byGenre = new Map();
   for (const album of albums) {
-    for (const genre of index[album.id]?.g ?? []) {
+    for (const genre of albumGenres(album, known)) {
       if (!byGenre.has(genre)) byGenre.set(genre, []);
       byGenre.get(genre).push(album.id);
     }
@@ -50,10 +74,9 @@ export function genresInLibrary(albums, index) {
     .sort((a, b) => b.albumIds.length - a.albumIds.length || a.genre.localeCompare(b.genre));
 }
 
-// Finds genres for every album that doesn't have them yet. Calls
-// onUpdate(index, { done, total }) every few albums, so the page can show
-// genres as they come in, and onWaiting(true/false) while MusicBrainz is busy
-// and DiscChanger is waiting to try again.
+// Looks up whatever isn't known yet. Calls onUpdate(known, progress) every
+// few look-ups, where progress is { step: "artists" | "albums", done, total },
+// and onWaiting(true/false) while MusicBrainz is busy.
 export async function findGenres(albums, onUpdate, onWaiting) {
   reportWaiting = onWaiting ?? null;
   try {
@@ -65,77 +88,113 @@ export async function findGenres(albums, onUpdate, onWaiting) {
 }
 
 async function findGenresNow(albums, onUpdate) {
-  const index = cachedGenreIndex();
+  store.remove("albumGenres.v1"); // left by v2.1–v2.3, which looked up albums only
+  store.remove("mbArtistGenres.v1");
+  const known = cachedGenres();
 
   // Pick up what your other devices already found.
   try {
     const { status, data } = await callSite("api/genres", "GET");
     if (status === 200) {
-      for (const [id, entry] of Object.entries(data?.genres ?? {})) {
-        if (!index[id] || (entry.t ?? 0) > (index[id].t ?? 0)) index[id] = entry;
-      }
-      store.set(INDEX_KEY, index);
+      mergeNewer(known.albums, data?.albums);
+      mergeNewer(known.artists, data?.artists);
+      store.set(CACHE_KEY, known);
     }
   } catch (error) {
     if (!error.unavailable) console.warn("Couldn’t load saved genres:", error);
   }
 
-  const todo = albums.filter((album) => needsLookup(index[album.id]));
-  onUpdate?.(index, { done: 0, total: todo.length });
-  if (todo.length === 0) return index;
+  const artistNames = [...new Map(albums.map((album) => [artistKey(album.artists[0]), album.artists[0]])).entries()]
+    .filter(([key, name]) => key && name && needsLookup(known.artists[key]));
+  const albumsToDo = albums.filter((album) => needsLookup(known.albums[album.id]));
+  onUpdate?.(known, null);
+  if (artistNames.length === 0 && albumsToDo.length === 0) return known;
 
   const genreNames = await genreList().catch((error) => {
     if (error instanceof MusicBrainzError) throw error; // MusicBrainz is down: pause now
     return new Set();
   });
-  const artists = store.get(ARTISTS_KEY, {});
-  let unsaved = {};
 
+  let unsaved = { albums: {}, artists: {} };
   const save = async () => {
-    store.set(INDEX_KEY, index);
-    store.set(ARTISTS_KEY, artists);
-    if (Object.keys(unsaved).length === 0) return;
+    store.set(CACHE_KEY, known);
+    if (Object.keys(unsaved.albums).length + Object.keys(unsaved.artists).length === 0) return;
     const entries = unsaved;
-    unsaved = {};
-    await callSite("api/genres", "PUT", { entries }).catch(() => {}); // the browser copy is enough to go on
+    unsaved = { albums: {}, artists: {} };
+    await callSite("api/genres", "PUT", entries).catch(() => {}); // the browser copy is enough to go on
   };
 
   try {
-    for (let i = 0; i < todo.length; i++) {
-      const album = todo[i];
-      try {
-        index[album.id] = await lookUpAlbum(album, genreNames, artists);
-      } catch (error) {
-        if (error instanceof MusicBrainzError) throw error; // MusicBrainz is down or busy: stop for now
-        console.warn("Genre look-up failed for", album.name, error);
-        index[album.id] = { g: [], src: "none", t: Date.now() };
-      }
-      unsaved[album.id] = index[album.id];
-      if ((i + 1) % 10 === 0 || i === todo.length - 1) {
+    // Pass 1: artists.
+    if (artistNames.length) onUpdate?.(known, { step: "artists", done: 0, total: artistNames.length });
+    for (let i = 0; i < artistNames.length; i++) {
+      const [key, name] = artistNames[i];
+      known.artists[key] = await safely(() => lookUpArtist(name, genreNames), name);
+      unsaved.artists[key] = known.artists[key];
+      if ((i + 1) % 10 === 0 || i === artistNames.length - 1) {
         await save();
-        onUpdate?.(index, { done: i + 1, total: todo.length });
+        onUpdate?.(known, { step: "artists", done: i + 1, total: artistNames.length });
+      }
+    }
+    // Pass 2: each album's own genres.
+    if (albumsToDo.length) onUpdate?.(known, { step: "albums", done: 0, total: albumsToDo.length });
+    for (let i = 0; i < albumsToDo.length; i++) {
+      const album = albumsToDo[i];
+      known.albums[album.id] = await safely(() => lookUpAlbum(album, genreNames), album.name);
+      unsaved.albums[album.id] = known.albums[album.id];
+      if ((i + 1) % 10 === 0 || i === albumsToDo.length - 1) {
+        await save();
+        onUpdate?.(known, { step: "albums", done: i + 1, total: albumsToDo.length });
       }
     }
   } finally {
     await save();
   }
-  return index;
+  return known;
+}
+
+// A look-up that goes wrong in an unexpected way counts as "nothing found";
+// only MusicBrainz being unreachable stops the whole run.
+async function safely(lookUp, label) {
+  try {
+    return { g: await lookUp(), t: Date.now() };
+  } catch (error) {
+    if (error instanceof MusicBrainzError) throw error;
+    console.warn("Genre look-up failed for", label, error);
+    return { g: [], t: Date.now() };
+  }
 }
 
 function needsLookup(entry) {
   if (!entry) return true;
-  return entry.src === "none" && Date.now() - (entry.t ?? 0) > RETRY_NOTHING_AFTER_MS;
+  return (entry.g ?? []).length === 0 && Date.now() - (entry.t ?? 0) > RETRY_NOTHING_AFTER_MS;
 }
 
-// ---------------------------------------------------------------- one album
+function mergeNewer(target, incoming) {
+  for (const [key, entry] of Object.entries(incoming ?? {})) {
+    if (!target[key] || (entry?.t ?? 0) > (target[key].t ?? 0)) target[key] = entry;
+  }
+}
 
-async function lookUpAlbum(album, genreNames, artists) {
+// ---------------------------------------------------------------- look-ups
+
+async function lookUpArtist(name, genreNames) {
+  const key = artistKey(name);
+  if (key === "various artists") return [];
+  const data = await musicBrainz("/artist/", { query: `artist:"${quoted(name)}"`, limit: 3 });
+  const match = (data?.artists ?? []).find((item) => Number(item.score) >= 90 && artistKey(item.name) === key);
+  if (!match) return [];
+  // Search results carry the tags; keep the ones that are genres.
+  if (genreNames.size) return pick(match.tags, genreNames, ARTIST_GENRES);
+  const artist = await musicBrainz(`/artist/${match.id}`, { inc: "genres" });
+  return pick(artist?.genres, null, ARTIST_GENRES);
+}
+
+async function lookUpAlbum(album, genreNames) {
   const title = cleanTitle(album.name);
   const artist = album.artists[0] ?? "";
-  let groupId = null;
-  let genres = [];
 
-  // 1. By title and artist. Search results often carry the tags already.
+  // By title and artist. Search results carry the album's tags.
   if (title) {
     const query = `releasegroup:"${quoted(title)}"` + (artist ? ` AND artist:"${quoted(artist)}"` : "");
     const data = await musicBrainz("/release-group/", { query, limit: 5 });
@@ -143,59 +202,33 @@ async function lookUpAlbum(album, genreNames, artists) {
       (item) => Number(item.score) >= 90 && sameTitle(item.title, title),
     );
     if (group) {
-      groupId = group.id;
-      if (genreNames.size) genres = pick(group.tags, genreNames);
+      if (genreNames.size) return pick(group.tags, genreNames, ALBUM_GENRES);
+      const full = await musicBrainz(`/release-group/${group.id}`, { inc: "genres" });
+      return pick(full?.genres, null, ALBUM_GENRES);
     }
   }
 
-  // 2. By barcode, when the title didn't find it.
+  // By barcode, when the title didn't find it.
   const barcodes = album.upc ? barcodeVariants(album.upc) : [];
-  if (!groupId && barcodes.length) {
-    const query = `barcode:(${barcodes.join(" OR ")})`;
-    const data = await musicBrainz("/release/", { query, limit: 5 });
+  if (barcodes.length) {
+    const data = await musicBrainz("/release/", { query: `barcode:(${barcodes.join(" OR ")})`, limit: 5 });
     const release = (data?.releases ?? []).find((item) => Number(item.score) >= 90 && item["release-group"]?.id);
-    groupId = release?.["release-group"]?.id ?? null;
-  }
-
-  // The album's own genre list, when the search results didn't include it.
-  if (groupId && genres.length === 0) {
-    const group = await musicBrainz(`/release-group/${groupId}`, { inc: "genres" });
-    genres = pick(group?.genres, genreNames, { trusted: true });
-  }
-  if (genres.length) return { g: genres, src: "album", t: Date.now() };
-
-  // 3. The artist's genres.
-  const fromArtist = await artistGenres(artist, genreNames, artists);
-  return fromArtist.length ? { g: fromArtist, src: "artist", t: Date.now() } : { g: [], src: "none", t: Date.now() };
-}
-
-async function artistGenres(name, genreNames, artists) {
-  const key = fold(name);
-  if (!key || key === "various artists") return [];
-  if (artists[key]) return artists[key].g;
-
-  let genres = [];
-  const data = await musicBrainz("/artist/", { query: `artist:"${quoted(name)}"`, limit: 3 });
-  const match = (data?.artists ?? []).find((item) => Number(item.score) >= 95 && fold(item.name) === key);
-  if (match) {
-    if (genreNames.size) genres = pick(match.tags, genreNames);
-    if (genres.length === 0) {
-      const artist = await musicBrainz(`/artist/${match.id}`, { inc: "genres" });
-      genres = pick(artist?.genres, genreNames, { trusted: true });
+    if (release) {
+      const full = await musicBrainz(`/release-group/${release["release-group"].id}`, { inc: "genres" });
+      return pick(full?.genres, null, ALBUM_GENRES);
     }
   }
-  artists[key] = { g: genres, t: Date.now() };
-  return genres;
+  return [];
 }
 
 // Tags or genres → the top few genre names, most-voted first. Tags can be
 // anything ("seen live", "favorites"), so they're kept only when they're on
-// MusicBrainz's list of genres; `trusted` lists are genres already.
-function pick(items, genreNames, { trusted = false } = {}) {
+// MusicBrainz's list of genres. Without a list, `items` must be genres already.
+function pick(items, genreNames, howMany) {
   return [...(items ?? [])]
-    .filter((item) => item?.name && (trusted || genreNames.has(item.name.toLowerCase())))
+    .filter((item) => item?.name && (!genreNames || genreNames.has(item.name.toLowerCase())))
     .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
-    .slice(0, MAX_GENRES_PER_ALBUM)
+    .slice(0, howMany)
     .map((item) => item.name.toLowerCase());
 }
 
@@ -283,6 +316,10 @@ export function barcodeVariants(upc) {
   const digits = String(upc).replace(/\D/g, "").replace(/^0+/, "");
   if (digits.length < 6) return [];
   return [...new Set([digits, digits.padStart(12, "0"), digits.padStart(13, "0"), digits.padStart(14, "0")])];
+}
+
+export function artistKey(name) {
+  return fold(name);
 }
 
 // Text inside a quoted Lucene phrase: only quotes and backslashes need escaping.

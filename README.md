@@ -1,4 +1,4 @@
-# DiscChanger (v2.3)
+# DiscChanger (v2.4)
 
 Plays albums in random order, each one from first track to last. Shuffle the albums saved in your Spotify library, just one genre of them, a DiscChanger playlist (a list of albums you make in the app), or one of your Spotify playlists.
 
@@ -27,11 +27,15 @@ Under **Shuffle from** on the main page:
 
 ### Genres
 
-The first time you choose **A genre in your library**, DiscChanger looks up each of your saved albums on MusicBrainz: it finds the album by title and artist (or by its barcode) and takes the genres people on MusicBrainz have given it, keeping up to five. If MusicBrainz has no genres for an album, it uses the artist's genres instead. Albums with neither have no genre.
+Genres come from [MusicBrainz](https://musicbrainz.org). An album's genres are:
 
-MusicBrainz asks every app to make at most one request per second, so the first look-up takes a while: roughly 5 to 10 minutes for 300 albums. The genre menu fills in as albums are found, and you can shuffle any time. Keep the page open and on screen until it says it's done; browsers slow down pages in background tabs.
+- **its artist's top genres** (most artists on MusicBrainz have some),
+- **plus the album's own genres** where MusicBrainz has them, such as "christmas music" on a holiday album,
+- **plus the broad genre of each style**, so "indie rock" and "art rock" also count as Rock, and "synth-pop" as Pop.
 
-Results are saved in your browser and on your DiscChanger site under your Spotify account, so your other devices get them without looking anything up, and later only newly saved albums need a look-up. Albums with no genre are tried again after two months.
+The first time you choose **A genre in your library**, DiscChanger looks things up in two passes: first each artist, which gives nearly every album a genre within a few minutes, then each album's own genres. The menu fills in as it goes and you can shuffle at any point. MusicBrainz asks every app to make at most one request per second, so the whole thing takes roughly 10 to 20 minutes for 300 albums, longer when MusicBrainz is busy. Keep the page open and on screen until it's done; browsers slow down pages in background tabs.
+
+Results are saved in your browser and on your DiscChanger site under your Spotify account, so your other devices get them without looking anything up, and later only new artists and albums need a look-up. Anything with no genre is tried again after two months.
 
 Genre names are MusicBrainz's, such as "christmas music" or "indie rock".
 

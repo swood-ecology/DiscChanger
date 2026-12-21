@@ -3,8 +3,8 @@
 //
 // GET  /api/lists   → { lists, version }
 // PUT  /api/lists   ← { lists, version } → { version }
-// GET  /api/genres  → { genres: { albumId: { g, src, t } } }
-// PUT  /api/genres  ← { entries: { albumId: { g, src, t } } } → { count }   (adds to what's saved)
+// GET  /api/genres  → { albums: { albumId: { g, t } }, artists: { artistName: { g, t } } }
+// PUT  /api/genres  ← { albums: {…}, artists: {…} } → { albums, artists }   (adds to what's saved; counts back)
 //
 // Requests carry the person's Spotify access token. The function asks Spotify
 // who that is and keeps their lists under their Spotify account, so everyone
@@ -68,12 +68,12 @@ export default async (request) => {
 
 // ---------------------------------------------------------------- genres
 
-const MAX_GENRE_ENTRIES = 20_000;
+const MAX_GENRE_ENTRIES = 20_000; // per kind
 
 async function genres(request, store, key) {
   if (request.method === "GET") {
     const entry = await store.getWithMetadata(key, { type: "json" });
-    return json({ genres: entry?.data?.genres ?? {} });
+    return json({ albums: entry?.data?.albums ?? {}, artists: entry?.data?.artists ?? {} });
   }
   if (request.method !== "PUT") return json({ error: "Method not allowed" }, 405);
 
@@ -85,35 +85,35 @@ async function genres(request, store, key) {
   } catch {
     return json({ error: "The request wasn’t valid JSON." }, 400);
   }
-  const entries = cleanGenreEntries(body?.entries);
-  if (!entries) return json({ error: "The genres weren’t in the expected format." }, 400);
+  const albums = cleanGenreEntries(body?.albums ?? {}, (id) => /^[A-Za-z0-9]{1,64}$/.test(id));
+  const artists = cleanGenreEntries(body?.artists ?? {}, (name) => name.length > 0 && name.length <= 200);
+  if (!albums || !artists) return json({ error: "The genres weren’t in the expected format." }, 400);
 
   // Add to what's saved. Two devices can save at once, so retry when the
   // saved copy changed in between.
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await store.getWithMetadata(key, { type: "json" });
-    const merged = { ...(current?.data?.genres ?? {}), ...entries };
-    if (Object.keys(merged).length > MAX_GENRE_ENTRIES) return json({ error: "Too many albums." }, 413);
-    const result = await store.setJSON(
-      key,
-      { genres: merged },
-      current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true },
-    );
-    if (result.modified) return json({ count: Object.keys(merged).length });
+    const merged = {
+      albums: { ...(current?.data?.albums ?? {}), ...albums },
+      artists: { ...(current?.data?.artists ?? {}), ...artists },
+    };
+    const counts = { albums: Object.keys(merged.albums).length, artists: Object.keys(merged.artists).length };
+    if (counts.albums > MAX_GENRE_ENTRIES || counts.artists > MAX_GENRE_ENTRIES) return json({ error: "Too many entries." }, 413);
+    const result = await store.setJSON(key, merged, current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
+    if (result.modified) return json(counts);
   }
   return json({ error: "Couldn’t save the genres. Try again." }, 409);
 }
 
-function cleanGenreEntries(entries) {
+function cleanGenreEntries(entries, validKey) {
   if (!entries || typeof entries !== "object" || Array.isArray(entries)) return null;
   const pairs = Object.entries(entries);
   if (pairs.length > 2_000) return null;
   const cleaned = {};
-  for (const [id, entry] of pairs) {
-    if (!/^[A-Za-z0-9]{1,64}$/.test(id) || !entry || typeof entry !== "object") continue;
-    cleaned[id] = {
+  for (const [key, entry] of pairs) {
+    if (!validKey(key) || !entry || typeof entry !== "object") continue;
+    cleaned[key] = {
       g: Array.isArray(entry.g) ? entry.g.slice(0, 8).map((genre) => text(genre, 60).toLowerCase()).filter(Boolean) : [],
-      src: ["album", "artist", "none"].includes(entry.src) ? entry.src : "none",
       t: Number.isFinite(entry.t) ? entry.t : Date.now(),
     };
   }

@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.4 (December 21, 2026)
+
+- **Genres from artists and albums.** Each album now gets its artist's genres plus its own genres from MusicBrainz, so far more albums have a genre and album-specific ones like "christmas music" still work.
+- **Broad genres.** Styles also count toward their main genre: "indie rock" and "art rock" are in Rock, "synth-pop" is in Pop.
+- **Faster first look-up.** Artists are looked up first, so most albums have genres within a few minutes, and most look-ups now take one request instead of two or three.
+- Genres are looked up again from scratch once, because they're now stored differently.
+
 ## v2.3 (December 21, 2026)
 
 - **Patient with a busy MusicBrainz.** MusicBrainz often turns requests away when it's overloaded, which a web page can see as a failed connection. DiscChanger now waits a little longer each time and keeps trying, shows "MusicBrainz is busy, so DiscChanger is waiting" instead of an error, and if it stays busy for minutes, pauses and carries on by itself later. Genres found so far are always kept.

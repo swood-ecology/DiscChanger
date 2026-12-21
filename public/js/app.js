@@ -10,7 +10,7 @@ import {
   LIBRARY_MAX_AGE_MS,
   searchSpotifyAlbums,
 } from "./library.js";
-import { cachedGenreIndex, findGenres, genresInLibrary, MusicBrainzError } from "./genres.js";
+import { cachedGenres, findGenres, genresInLibrary, MusicBrainzError } from "./genres.js";
 import { fetchMyPlaylists, fetchPlaylistAlbums } from "./spotifyPlaylists.js";
 import { eligibleAlbums, locateAlbum, shuffled, trackNumberInAlbum } from "./shuffle.js";
 import { listAlbum, matchesQuery } from "./albums.js";
@@ -50,9 +50,9 @@ const state = {
   detail: null, // the DiscChanger playlist open on its page
   pickerKind: null, // what the "Shuffle from" menu shows: library, genre, list or spotify
   genres: null, // [{ genre, albumIds }] for your library, from MusicBrainz
-  genreIndex: cachedGenreIndex(), // album ID → { g: [genres] }
+  genreIndex: cachedGenres(), // { albums, artists } genres found so far
   genresLoading: false, // looking up genres on MusicBrainz
-  genreProgress: null, // { done, total } while looking up
+  genreProgress: null, // { step: "artists" | "albums", done, total } while looking up
   genreWaiting: false, // MusicBrainz is busy; waiting to try again
   genresPausedUntil: 0, // MusicBrainz was busy for minutes; trying again at this time
   genresError: null,
@@ -518,9 +518,9 @@ async function loadGenres() {
   try {
     await findGenres(
       state.library.albums,
-      (index, progress) => {
-        state.genreIndex = index;
-        state.genreProgress = progress.total ? progress : null;
+      (known, progress) => {
+        state.genreIndex = known;
+        state.genreProgress = progress?.total ? progress : null;
         refreshGenreList();
         pickFirstItem("genre");
         render();
@@ -552,7 +552,7 @@ async function loadGenres() {
 
 function refreshGenreList() {
   if (!state.library) return;
-  const genres = genresInLibrary(state.library.albums, state.genreIndex ?? {});
+  const genres = genresInLibrary(state.library.albums, state.genreIndex);
   state.genres = genres.length || !state.genresLoading ? genres : null;
 }
 
@@ -1005,11 +1005,13 @@ function renderLibraryLine() {
   if (kind === "genre" && state.genresPausedUntil > Date.now()) {
     parts.push("MusicBrainz is too busy to answer right now. DiscChanger will try again in a few minutes and keeps the genres it has found.");
   } else if (kind === "genre" && state.genreWaiting) {
-    const done = state.genreProgress ? ` ${state.genreProgress.done} of ${countText(state.genreProgress.total, "album")} done.` : "";
-    parts.push(`MusicBrainz is busy, so DiscChanger is waiting a moment before asking again.${done}`);
-  } else if (kind === "genre" && state.genreProgress) {
+    parts.push("MusicBrainz is busy, so DiscChanger is waiting a moment before asking again.");
+  } else if (kind === "genre" && state.genreProgress?.step === "artists") {
     const { done, total } = state.genreProgress;
-    parts.push(`Finding genres on MusicBrainz: ${done} of ${countText(total, "album")}. Genres fill in as they’re found.`);
+    parts.push(`Finding genres on MusicBrainz: ${done} of ${countText(total, "artist")}. Genres fill in as they’re found.`);
+  } else if (kind === "genre" && state.genreProgress?.step === "albums") {
+    const { done, total } = state.genreProgress;
+    parts.push(`Adding each album’s own genres from MusicBrainz: ${done} of ${countText(total, "album")}.`);
   }
   if (kind !== source.type) {
     // A kind was chosen but nothing in it yet; the menu says why.
