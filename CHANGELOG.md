@@ -1,11 +1,17 @@
 # Changelog
 
-## v1 (December 21, 2026)
+## v2 (December 21, 2026)
 
-- **Album playlists.** A new Album playlists page lists your Spotify playlists. Open one to see its albums, add albums from your library or from a Spotify search, or remove them. You can also make a new album playlist there.
-- **Shuffle a playlist by album.** "Shuffle from" lets you pick your library or any of your playlists. Album Shuffle groups the playlist's songs by album, puts each album back in its own track order, and shuffles the albums. Songs you left out of an album stay out.
-- Album playlists are ordinary Spotify playlists, so they sync to all your devices and can also be edited in the Spotify app.
-- The player shows where the shuffle came from, for example "Album 3 of 12, from “Christmas Albums”".
+Covers the roadmap's v1 (album playlists) and v2 (genres).
+
+- **Renamed to DiscChanger.** The Spotify playlist it plays from is now "DiscChanger now playing"; the old "Album Shuffle" playlist is reused and renamed.
+- **DiscChanger playlists.** Make named lists of albums on the new Playlists page: add albums from your saved albums or a Spotify search, remove them, rename or delete a list. Saved by the site (a Netlify Function with Netlify Blobs) under each person's Spotify account, so they're on every device.
+- **Spotify playlists.** Shuffle any playlist you made or follow, album by album, or save its albums as a DiscChanger playlist.
+- **Genres.** Shuffle just one genre of your library. Genres come from the albums' artists.
+- **Waking Spotify.** When Spotify is asleep on your phone (common in the car), DiscChanger shows an Open Spotify link and starts playing when you come back.
+- **Clearer sign-up error.** Someone who isn't on the app's User Management list is told exactly that, with a Sign out button.
+- Messages stay on screen while you scroll.
+- The website moved into a `public/` folder; the project now has a `package.json` and the function in `netlify/functions/`.
 
 ## v0.1 (December 21, 2026)
 

@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>DiscChanger</title>
+    <meta name="description" content="Plays albums in random order, each one from first track to last: your Spotify library, a genre, or a playlist." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="DiscChanger" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="brand">DiscChanger</span>
+      <nav class="topbar-actions" id="account" aria-label="Account" hidden>
+        <button type="button" class="chip" id="device-button">Choose a device</button>
+        <button type="button" class="chip chip-quiet" id="sign-out">Sign out</button>
+      </nav>
+    </header>
+
+    <nav class="tabs" id="tabs" aria-label="Pages" hidden>
+      <a class="tab" id="tab-player" href="#">Now playing</a>
+      <a class="tab" id="tab-playlists" href="#playlists">Playlists</a>
+    </nav>
+
+    <div class="banner" id="banner" role="alert" hidden>
+      <p id="banner-text"></p>
+      <div class="banner-actions">
+        <button type="button" class="link-button" id="banner-action" hidden></button>
+        <a class="link-button" id="banner-link" href="https://open.spotify.com/" target="_blank" rel="noopener" hidden></a>
+        <button type="button" class="link-button" id="banner-close">Dismiss</button>
+      </div>
+    </div>
+
+    <main id="main">
+      <!-- Shown until a Client ID is pasted into config.js -->
+      <section class="view view-narrow" id="view-setup" hidden>
+        <h1 class="display">Three steps before your first shuffle</h1>
+        <ol class="steps">
+          <li>
+            Create an app in the
+            <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a>.
+            When it asks which APIs you’ll use, tick Web API.
+          </li>
+          <li>Add this exact address as a redirect URI: <code data-redirect-uri></code></li>
+          <li>Copy the app’s Client ID into <code>config.js</code>, then reload this page.</li>
+        </ol>
+      </section>
+
+      <section class="view view-narrow" id="view-signin" hidden>
+        <h1 class="display">Shuffle albums, not songs.</h1>
+        <p class="lede">
+          DiscChanger plays albums in random order, each one from first track to last: your saved albums, a genre, or a
+          playlist.
+        </p>
+        <button type="button" class="button" id="sign-in">Connect Spotify</button>
+        <p class="fine">
+          Needs Spotify Premium. If Spotify says the redirect URI is invalid, add
+          <code data-redirect-uri></code> to your app’s redirect URIs in the Spotify Developer Dashboard.
+        </p>
+      </section>
+
+      <section class="view view-narrow" id="view-loading" hidden>
+        <h1 class="display">Reading your library</h1>
+        <p class="lede" id="loading-text">Getting your saved albums from Spotify…</p>
+        <div class="meter"><div class="meter-fill" id="loading-meter"></div></div>
+      </section>
+
+      <section class="view" id="view-main" hidden>
+        <div class="page" id="page-player">
+        <div class="start" id="start" hidden>
+          <div class="crate" id="crate" aria-hidden="true"></div>
+          <h1 class="display" id="start-title">Your albums, shuffled whole.</h1>
+          <p class="lede" id="start-lede">
+            DiscChanger puts albums in random order and plays each one start to finish. It writes that order into a
+            private Spotify playlist called <span data-playlist-name></span>, so the music keeps going after you close
+            this page.
+          </p>
+          <p class="lede" id="start-empty" hidden>
+            In Spotify, save a few albums to your library with the + button, then refresh your library here.
+          </p>
+        </div>
+
+        <div class="player" id="player" hidden>
+          <div class="now">
+            <div class="deck" id="deck">
+              <div class="disc" aria-hidden="true"><div class="disc-face"></div></div>
+              <img class="sleeve" id="now-cover" alt="" width="640" height="640" />
+            </div>
+
+            <p class="position" id="now-position"></p>
+            <h1 class="album-title" id="now-title"></h1>
+            <p class="album-artist" id="now-artist"></p>
+            <p class="album-year" id="now-year"></p>
+
+            <div class="track" id="track">
+              <div class="track-line">
+                <span class="track-name" id="now-track"></span>
+                <span class="track-count" id="now-track-count"></span>
+              </div>
+              <div class="meter meter-thin"><div class="meter-fill" id="now-progress"></div></div>
+            </div>
+
+            <p class="hint" id="shuffle-hint" hidden>
+              Spotify’s own shuffle is on, so songs will jump between albums.
+              <button type="button" class="link-button" id="fix-shuffle">Turn it off</button>
+            </p>
+
+            <div class="controls">
+              <button type="button" class="control" id="prev-album" aria-label="Previous album" title="Previous album">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.5h2v13h-2zM13 6.5v11L6.5 12zM20.5 6.5v11L14 12z" /></svg>
+                <span>Album</span>
+              </button>
+              <button type="button" class="control" id="prev-track" aria-label="Previous song" title="Previous song">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h2.2v13H6zM18.5 6v12L9.5 12z" /></svg>
+                <span>Song</span>
+              </button>
+              <button type="button" class="control control-main" id="play-pause" aria-label="Play" title="Play">
+                <svg viewBox="0 0 24 24" aria-hidden="true" id="icon-play"><path d="M8 5v14l11-7z" /></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" id="icon-pause" hidden><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+              </button>
+              <button type="button" class="control" id="next-track" aria-label="Next song" title="Next song">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.8 5.5H18v13h-2.2zM5.5 6v12l9-6z" /></svg>
+                <span>Song</span>
+              </button>
+              <button type="button" class="control" id="next-album" aria-label="Next album" title="Next album">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 5.5h2v13h-2zM11 6.5v11l6.5-5.5zM3.5 6.5v11L10 12z" /></svg>
+                <span>Album</span>
+              </button>
+            </div>
+
+            <p class="now-link"><a id="now-open" href="https://open.spotify.com" target="_blank" rel="noopener">Open this album in Spotify</a></p>
+          </div>
+
+          <section class="queue" aria-labelledby="queue-heading">
+            <h2 id="queue-heading">Album order</h2>
+            <ol id="queue-list"></ol>
+          </section>
+        </div>
+
+        <section class="shuffle-panel" id="shuffle-panel" aria-labelledby="shuffle-heading">
+          <h2 id="shuffle-heading">New shuffle</h2>
+          <div class="settings">
+            <label class="field">
+              <span>Shuffle from</span>
+              <select id="source-kind">
+                <option value="library">Your library</option>
+                <option value="genre">A genre in your library</option>
+                <option value="list">A DiscChanger playlist</option>
+                <option value="spotify">A Spotify playlist</option>
+              </select>
+            </label>
+            <label class="field field-source" id="source-item-field" hidden>
+              <span id="source-item-label">Playlist</span>
+              <select id="source-item"></select>
+            </label>
+            <label class="field" id="count-field">
+              <span>Albums per shuffle</span>
+              <select id="album-count">
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="0">All</option>
+              </select>
+            </label>
+            <label class="check" id="singles-field">
+              <input type="checkbox" id="include-singles" />
+              <span>Include singles and EPs</span>
+            </label>
+          </div>
+          <button type="button" class="button" id="shuffle-button">Shuffle albums</button>
+          <p class="fine library-line">
+            <span id="library-text"></span>
+            <button type="button" class="link-button" id="refresh-library">Refresh library</button>
+            <a class="link-button" id="edit-source" href="#playlists" hidden>Edit this playlist</a>
+          </p>
+        </section>
+        </div>
+
+        <!-- Playlists: both kinds -->
+        <section class="page" id="page-playlists" hidden>
+          <h1 class="page-title">Playlists</h1>
+          <p class="lede">
+            A DiscChanger playlist is a list of albums you put together here. Shuffle one and its albums play in random
+            order, each from first track to last. They’re saved on your DiscChanger site, so they’re on every device you
+            sign in on. Your Spotify playlists work too: DiscChanger plays their songs album by album.
+          </p>
+
+          <div class="field filter-field" id="list-filter-field" hidden>
+            <input type="search" id="list-filter" placeholder="Find a playlist" aria-label="Find a playlist" autocomplete="off" />
+          </div>
+
+          <h2 class="section-title">DiscChanger playlists</h2>
+          <form class="inline-form" id="new-list-form" hidden>
+            <label class="field field-grow">
+              <span>New DiscChanger playlist</span>
+              <input type="text" id="new-list-name" placeholder="Christmas albums" maxlength="100" autocomplete="off" />
+            </label>
+            <button type="submit" class="button button-small" id="new-list-button">Create playlist</button>
+          </form>
+          <p class="fine" id="lists-status"></p>
+          <ul class="rows" id="list-rows"></ul>
+
+          <h2 class="section-title section-gap">Your Spotify playlists</h2>
+          <p class="fine" id="spotify-status"></p>
+          <ul class="rows" id="spotify-rows"></ul>
+        </section>
+
+        <!-- One DiscChanger playlist -->
+        <section class="page" id="page-playlist" hidden>
+          <p class="back"><a href="#playlists">All playlists</a></p>
+          <div id="title-row">
+            <h1 class="page-title" id="detail-title">DiscChanger playlist</h1>
+          </div>
+          <form class="inline-form rename-form" id="rename-form" hidden>
+            <label class="field field-grow">
+              <span>Playlist name</span>
+              <input type="text" id="rename-input" maxlength="100" autocomplete="off" />
+            </label>
+            <button type="submit" class="button button-small">Save name</button>
+            <button type="button" class="link-button" id="rename-cancel">Cancel</button>
+          </form>
+          <p class="detail-meta"><span id="detail-meta"></span> <span class="save-status" id="save-status"></span></p>
+
+          <div id="detail-actions">
+            <div class="detail-actions">
+              <button type="button" class="button" id="detail-shuffle">Shuffle this playlist</button>
+              <button type="button" class="link-button" id="rename-button">Rename</button>
+              <button type="button" class="link-button" id="delete-button">Delete</button>
+            </div>
+            <div class="confirm" id="delete-confirm" role="group" aria-labelledby="delete-question" hidden>
+              <p id="delete-question">Delete “<span id="delete-name"></span>”? This only deletes the list; the albums stay in Spotify.</p>
+              <button type="button" class="button button-small" id="delete-yes">Delete playlist</button>
+              <button type="button" class="link-button" id="delete-no">Keep it</button>
+            </div>
+          </div>
+
+          <div class="detail-body" id="detail-body">
+            <section aria-labelledby="detail-albums-heading">
+              <h2 class="section-title" id="detail-albums-heading">Albums</h2>
+              <p class="fine" id="detail-empty" hidden>No albums yet. Use Add albums to find some.</p>
+              <ul class="album-grid" id="detail-albums"></ul>
+            </section>
+
+            <section aria-labelledby="add-heading">
+              <h2 class="section-title" id="add-heading">Add albums</h2>
+              <form class="search-row" id="album-search-form" role="search">
+                <input type="search" id="album-search" placeholder="Album or artist" aria-label="Album or artist" autocomplete="off" />
+                <button type="submit" class="button button-small">Search Spotify</button>
+              </form>
+              <p class="fine">Typing narrows down your saved albums. Search Spotify finds any album on Spotify.</p>
+
+              <div id="search-results-block" hidden>
+                <h3 class="list-title" id="search-heading">From Spotify</h3>
+                <p class="fine" id="search-status"></p>
+                <ul class="rows" id="search-results"></ul>
+              </div>
+
+              <h3 class="list-title">From your library</h3>
+              <p class="fine" id="library-results-status"></p>
+              <ul class="rows" id="library-results"></ul>
+              <button type="button" class="link-button show-more" id="library-more" hidden>Show more</button>
+            </section>
+          </div>
+        </section>
+
+        <!-- One Spotify playlist (read-only) -->
+        <section class="page" id="page-spotify" hidden>
+          <p class="back"><a href="#playlists">All playlists</a></p>
+          <h1 class="page-title" id="spotify-title">Spotify playlist</h1>
+          <p class="detail-meta" id="spotify-meta"></p>
+          <div class="detail-actions">
+            <button type="button" class="button" id="spotify-shuffle">Shuffle this playlist</button>
+            <button type="button" class="link-button" id="spotify-copy">Save as a DiscChanger playlist</button>
+            <a id="spotify-open" href="https://open.spotify.com" target="_blank" rel="noopener">Open in Spotify</a>
+          </div>
+          <p class="fine spotify-note">
+            DiscChanger plays the songs in this playlist album by album, each album in its own track order. To change
+            the playlist, edit it in Spotify. Saving it as a DiscChanger playlist keeps just the albums, and plays each
+            one whole.
+          </p>
+          <ul class="album-grid" id="spotify-albums"></ul>
+        </section>
+      </section>
+    </main>
+
+    <dialog class="sheet" id="device-dialog" aria-labelledby="device-heading">
+      <h2 id="device-heading">Play on</h2>
+      <p class="fine" id="device-empty" hidden>
+        No devices found. Open Spotify on your phone, computer or speaker, then refresh.
+      </p>
+      <ul class="device-list" id="device-list"></ul>
+      <div class="sheet-actions">
+        <button type="button" class="link-button" id="device-refresh">Refresh</button>
+        <button type="button" class="button button-small" id="device-close">Done</button>
+      </div>
+    </dialog>
+
+    <footer class="footer">
+      DiscChanger v2. Music, album art and album details come from
+      <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a>.
+    </footer>
+  </body>
+</html>

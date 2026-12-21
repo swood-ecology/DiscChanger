@@ -1,4 +1,6 @@
-# Netlify settings, used when this project is linked to a GitHub repository.
-# There's no build step: Netlify publishes the files exactly as they are.
+# Netlify settings.
+# The website is the "public" folder, published as it is (no build step).
+# The small server piece that saves album playlists is in netlify/functions.
 [build]
-  publish = "."
+  publish = "public"
+  functions = "netlify/functions"

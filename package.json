@@ -1,0 +1,9 @@
+{
+  "name": "discchanger",
+  "private": true,
+  "type": "module",
+  "description": "Album Shuffle: play albums in random order, each one start to finish.",
+  "dependencies": {
+    "@netlify/blobs": ">=8.1.0"
+  }
+}

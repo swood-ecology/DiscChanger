@@ -1,134 +1,128 @@
-# Album Shuffle (v1)
+# DiscChanger (v2)
 
-Plays albums in random order, each one from first track to last: either the albums saved in your Spotify library, or the albums in one of your playlists.
+Plays albums in random order, each one from first track to last. Shuffle the albums saved in your Spotify library, just one genre of them, a DiscChanger playlist (a list of albums you make in the app), or one of your Spotify playlists.
 
-It's a static web page: plain HTML, CSS and JavaScript with no build step and no server. You sign in with Spotify, press **Shuffle albums**, and music starts on whichever device has Spotify open (your phone, computer, a speaker, the car).
+You sign in with Spotify, press **Shuffle albums**, and music starts on whichever device has Spotify open (your phone, computer, a speaker, the car).
 
 ## How it works
 
-Spotify's API can't queue a whole album, and anything you add to the queue jumps ahead of the rest of the current album. So Album Shuffle does this instead:
+### Playing
 
-1. Reads the albums in Your Library → Albums (and caches them in your browser).
-2. Puts the albums in random order, keeping each album's tracks in their real order.
-3. Writes that sequence into one private playlist in your account called **Album Shuffle** (it is rewritten every time you shuffle, so don't add songs to it).
-4. Plays that playlist with Spotify's own shuffle turned off.
+Spotify's API can't queue a whole album, and anything you add to the queue jumps ahead of the rest of the current album. So DiscChanger:
 
-Because Spotify itself is playing a normal playlist, music keeps going after you close the page or lock your phone. ### Album playlists
+1. Puts the albums in random order, keeping each album's tracks in their real order.
+2. Writes that sequence into one private Spotify playlist called **DiscChanger now playing** (rewritten every time you shuffle, so don't add songs to it). If you used an earlier version, its "Album Shuffle" playlist is reused and renamed.
+3. Plays that playlist with Spotify's own shuffle turned off.
 
-The **Album playlists** page lists your own Spotify playlists. Open one to see the albums in it, add albums from your library or from a Spotify search, or remove albums. Adding an album adds all its songs. You can also make a new album playlist there.
+Because Spotify itself is playing a normal playlist, music keeps going after you close the page or lock your phone. The page shows the current album and the album order. You can skip to the previous or next song or album, or jump to any album in the list.
 
-To play one, choose it under **Shuffle from** (or select **Shuffle this playlist** on its page). Album Shuffle groups the playlist's songs by album, puts each album back in its own track order, and shuffles the albums. If you've taken a song out of an album, it stays out.
+### What to shuffle
 
-Album playlists are ordinary Spotify playlists, so they're on all your devices, anyone you've added to the app sees their own, and you can also edit them in the Spotify app. A playlist you already have of whole albums (say, Christmas albums) works as it is.
+Under **Shuffle from** on the main page:
 
-### The player
+- **Your library:** the albums saved in Your Library → Albums. "Albums per shuffle" picks how many.
+- **A genre in your library:** Spotify gives genres to artists, not albums, so an album counts as every genre of its artists. Genres are looked up the first time you choose this and remembered for a month.
+- **A DiscChanger playlist:** a list of albums you make on the **Playlists** page (see below). All its albums play.
+- **A Spotify playlist:** any playlist you made or follow. DiscChanger groups its songs by album and plays the albums in random order, each in its own track order. Songs that aren't in the playlist are skipped, so a playlist of whole albums plays them whole.
 
-The page shows the current album and the album order. You can skip to the previous or next song or album, or jump to any album in the list. See `CHANGELOG.md` for what changed in each version.
+### DiscChanger playlists
+
+A DiscChanger playlist is a list of albums, not songs. On the **Playlists** page you can make one, give it a name, and add albums by searching your saved albums or all of Spotify. You can also open any of your Spotify playlists there and select **Save as a DiscChanger playlist** to start from its albums.
+
+Spotify has no such thing as a playlist of albums, so your DiscChanger site stores them itself: a small server function (`netlify/functions/lists.mjs`) saves them in Netlify Blobs, Netlify's built-in storage. The function checks your Spotify sign-in and files your lists under your Spotify account, so they're on every device you sign in on, and everyone you've added to the app sees only their own.
 
 ## What you need
 
 - **Spotify Premium.** Spotify only lets apps control playback for Premium accounts, and apps on its free Personal tier only work while the app's owner has Premium.
 - The Spotify app open on some device when you press play.
-- About 15 minutes for the first setup.
+- A Netlify site deployed from GitHub (see below). DiscChanger playlists need the server function, which deploys along with the site from GitHub; dragging the `public` folder onto Netlify wouldn't include it.
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `public/` | The website: everything that runs in your browser |
+| `public/index.html` | The page and all its screens |
+| `public/styles.css` | The look, in light and dark mode |
+| `public/config.js` | Your Spotify Client ID and the name of the playing playlist |
+| `public/js/auth.js` | Spotify sign-in (Authorization Code with PKCE) and token refresh |
+| `public/js/api.js` | Spotify Web API calls, with retry on rate limits |
+| `public/js/library.js` | Reads and caches your saved albums and their genres; looks up the songs of other albums; Spotify album search |
+| `public/js/lists.js` | Loads and saves your DiscChanger playlists through your site |
+| `public/js/spotifyPlaylists.js` | Lists your Spotify playlists and reads one as a set of albums |
+| `public/js/albums.js` | Small helpers for album data and searching |
+| `public/js/shuffle.js` | The album-shuffle logic (no network, easy to test and reuse) |
+| `public/js/player.js` | Writes the playing playlist and controls playback |
+| `public/js/tint.js` | Picks a color from the album cover for the page tint |
+| `public/js/app.js` | Connects the screens to everything above |
+| `netlify/functions/lists.mjs` | The server function that stores DiscChanger playlists |
+| `netlify.toml` | Tells Netlify to publish `public/` and where the function is |
+| `package.json` | Lists `@netlify/blobs`, which Netlify installs when it builds |
+| `CHANGELOG.md` | What changed in each version |
 
 ## 1. Create your Spotify app
 
 1. Go to <https://developer.spotify.com/dashboard> and log in with your Spotify account.
-2. Select **Create app** and fill in:
-   - **App name:** Album Shuffle (anything works)
-   - **App description:** Shuffles my albums
-   - **Redirect URI:** `http://127.0.0.1:8000/` — for testing on your computer. You'll add the live address in step 3.
-   - **Which API/SDKs are you planning to use?** tick **Web API**
-3. Accept the terms and save.
-4. In the app's **Settings**, copy the **Client ID**.
-5. Open `config.js` in this folder and paste it in place of `PASTE_YOUR_CLIENT_ID_HERE`.
+2. Select **Create app**. Fill in a name and description, add the redirect URI `http://127.0.0.1:8000/` (for testing on your computer), and tick **Web API**. Save.
+3. In the app's **Settings**, copy the **Client ID** into `public/config.js`.
 
-The Client ID isn't a secret. This app signs in with Spotify's PKCE flow, which never uses the Client Secret, so it's fine for the Client ID to sit in a public web page.
+The Client ID isn't a secret: this app signs in with Spotify's PKCE flow, which never uses the Client Secret. Never put the Client Secret in this project.
 
 ## 2. Try it on your computer
 
-You need Python 3 (already on macOS; on Windows, install it from python.org).
-
 ```bash
-cd album-shuffle
+cd public
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then open **http://127.0.0.1:8000/** in your browser. Use `127.0.0.1`, not `localhost`: Spotify no longer accepts `localhost` in redirect URIs, and the address in the browser has to match the redirect URI exactly.
+Then open **http://127.0.0.1:8000/** (use `127.0.0.1`, not `localhost`: Spotify no longer accepts `localhost` in redirect URIs).
 
-Open Spotify on your phone or computer, select **Connect Spotify**, approve, then **Shuffle albums**.
+Everything works this way except DiscChanger playlists, which need the server function. The Playlists page says so. To test those, use your live site, or run the site with the Netlify CLI (`npm install -g netlify-cli`, then `netlify dev` in the project folder), which runs the function too.
 
-## 3. Put it online (free, with Netlify Drop)
+## 3. Put it online with Netlify and GitHub
 
-1. Make a free account at <https://app.netlify.com> (without one, a dropped site expires).
-2. Go to <https://app.netlify.com/drop> and drag the whole `album-shuffle` folder onto the page.
-3. Netlify gives you an address like `https://jolly-otter-12ab34.netlify.app`. To pick a nicer one, open the project's settings and change the project name (for example `album-shuffle-yourname`).
-4. Back in the Spotify dashboard, open your app's **Settings → Edit**, add your live address as a second redirect URI, **including the trailing slash**, for example `https://album-shuffle-yourname.netlify.app/`, and save. (If you're not sure what to enter, open the live site before signing in: the sign-in screen shows the exact address.)
-5. Open the address on your phone and select **Connect Spotify**.
+1. Put this folder in a GitHub repository.
+2. In Netlify, link your project to that repository (**Project configuration → Build & deploy → Continuous deployment → Link repository**). Leave the build command empty; `netlify.toml` sets the rest.
+3. In the Spotify dashboard, add your site's address as a redirect URI, with the trailing slash, for example `https://discchanger.netlify.app/`. The sign-in screen shows the exact address the app sends.
 
-To update the site later, drag the folder onto the drop area on the project's **Deploys** page, or link the project to GitHub (next section) so it updates itself.
+After that, every `git push` updates the site. Nothing needs setting up in Netlify for DiscChanger playlists: storage is created the first time someone saves a list.
 
-**Other hosts work too.** Anything that serves static files over HTTPS will do, for example GitHub Pages, Cloudflare Pages or Vercel. On GitHub Pages the redirect URI includes the repository name, like `https://yourname.github.io/album-shuffle/`.
-
-## Keeping the code on GitHub
-
-GitHub keeps every version of your code, and once Netlify is linked to it, every change you save on GitHub goes live by itself: no more dragging folders.
-
-1. On <https://github.com>, select **New repository**. Name it (for example `discchanger`), choose Public or Private, and leave "Add a README" unticked, because this folder already has one. Select **Create repository**.
-2. On the empty repository's page, select **uploading an existing file**. Open the `album-shuffle` folder and drag everything inside it (the files and the `js` folder, not the outer folder itself) onto the page, then select **Commit changes**.
-3. In Netlify, open your project's configuration, find **Continuous deployment**, and select **Link repository**. Choose GitHub, allow Netlify access to the repository, and pick it. Leave the build command empty; `netlify.toml` tells Netlify there's nothing to build.
-
-Your address and Spotify redirect URI stay the same. From then on, to publish a change, upload the changed files to GitHub (**Add file → Upload files**, then **Commit changes**) and Netlify updates the site within a minute.
-
-Public or private repository both work. Nothing in the code is secret: the Client ID in `config.js` is meant to be visible, and the app never uses a Client Secret. Don't ever commit your Client Secret to GitHub.
-
-## 4. On your phone
-
-In Safari, open your site, tap **Share → Add to Home Screen**. If signing in from the home-screen icon ever gets stuck, open the site in Safari, sign in there, and keep it as a bookmark instead.
+**Netlify's free plan has a monthly credit limit, and each production deploy uses some of it.** Group changes into fewer pushes rather than pushing every small edit.
 
 ## Sharing it with family
 
-Apps on Spotify's Personal tier can be used by the app owner plus up to five other people. Add each person's Spotify email in your app's **User Management** page in the dashboard. Each of them needs Premium to control playback.
+Apps on Spotify's Personal tier can be used by the app owner plus up to five other people. Nobody is added automatically, and Spotify lets anyone go through the sign-in screen, so someone who isn't added can connect but then gets an error.
 
-## Files
+1. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), open your app and its **User Management** tab.
+2. Enter the person's name and the email address of **their Spotify account**, exactly as it is in their Spotify account settings (if they sign in to Spotify with Apple, Google or Facebook, check which email Spotify has).
+3. Select **Add user**, then send them your site's address.
 
-| File | What it does |
-| --- | --- |
-| `index.html` | The page and all its screens |
-| `styles.css` | The look, in light and dark mode |
-| `config.js` | Your Client ID and the playlist name |
-| `js/auth.js` | Spotify sign-in (Authorization Code with PKCE) and token refresh |
-| `js/api.js` | Spotify Web API calls, with retry on rate limits |
-| `js/library.js` | Reads and caches your saved albums |
-| `js/playlists.js` | Lists, reads and edits album playlists, and searches Spotify for albums |
-| `js/albums.js` | Turns Spotify data into albums, and groups a playlist's songs by album |
-| `js/shuffle.js` | The album-shuffle logic (no network, easy to test and reuse) |
-| `js/player.js` | Writes the playlist and controls playback |
-| `js/tint.js` | Picks a color from the album cover for the page tint |
-| `js/app.js` | Connects the screens to everything above |
-| `netlify.toml` | Tells Netlify there's no build step |
-| `CHANGELOG.md` | What changed in each version |
+Each person needs Spotify Premium to control playback.
 
 ## Good to know
 
-- **Your library means saved albums.** Songs you liked one by one aren't included when you shuffle your library. In Spotify, save an album with the **+** button on its page, or put it in an album playlist.
-- **Spotify's own shuffle must stay off.** Album Shuffle turns it off when it starts playing and shows a warning with a fix if it gets turned back on.
-- **The page checks what's playing** about every 15 seconds while it's open and in front, and not at all when it's hidden. Spotify limits how many requests Personal-tier apps can make. If you see a message that Spotify has paused requests, music keeps playing and the controls come back later.
-- **Unavailable tracks** (greyed out in Spotify) are skipped by Spotify as usual.
-- **Your library is cached** in the browser and re-read every 12 hours, or when you select **Refresh library**.
+- **Your library means saved albums.** Songs you liked one by one aren't included when you shuffle your library. In Spotify, save an album with the **+** button on its page, or add it to a DiscChanger playlist.
+- **Playlists play all their albums** in random order. The "Albums per shuffle" setting only applies to your library and genres.
+- **Edits are saved automatically** a moment after you make them; the playlist page shows "Saving…" and then "Saved". If you edit the same lists on two devices at once, the second device is told and shows the latest version.
+- **Spotify has to be awake.** Spotify only lets apps play on a phone or computer whose Spotify app is in use, and a phone's Spotify app goes to sleep soon after it stops playing (in the car with CarPlay too). When that happens DiscChanger says so and shows an **Open Spotify** link: tap it, then come back to DiscChanger and it starts playing. In Spotify you'll also see the "DiscChanger now playing" playlist; pressing play there works as well.
+- **Spotify's own shuffle must stay off.** DiscChanger turns it off when it starts playing and shows a warning with a fix if it gets turned back on.
+- **The page checks what's playing** about every 15 seconds while the player is on screen. Spotify limits how many requests Personal-tier apps can make. If you see a message that Spotify has paused requests, music keeps playing and the controls come back later.
 
 ## Troubleshooting
 
-- **“INVALID_CLIENT: Invalid redirect URI”** — The address in your browser doesn't exactly match a redirect URI in your app's settings. Check `http` vs `https`, the trailing slash, and `127.0.0.1` vs `localhost`.
-- **“Spotify refused that request” / 403** — Your account needs Premium, and if you aren't the app's owner, the owner has to add your Spotify email under **User Management**.
-- **“Spotify isn't open on any of your devices”** — Open the Spotify app somewhere and play anything for a second, then try again, or pick a device with the device button at the top.
-- **Albums play out of order** — Spotify's shuffle got turned on. Use **Turn it off** on the page, or turn off shuffle in the Spotify app.
+- **“INVALID_CLIENT: Invalid redirect URI”**: the address in your browser doesn't exactly match a redirect URI in your Spotify app's settings. Check `http` vs `https`, the trailing slash, and `127.0.0.1` vs `localhost`.
+- **“Spotify says this account isn’t allowed to use DiscChanger yet”**: the person isn't on your app's User Management list, or the email there doesn't exactly match their Spotify account's email. Add or fix it, then they sign out of DiscChanger and connect again.
+- **“Spotify refused that request” / 403**: playback controls need Spotify Premium.
+- **“Spotify is asleep on your devices”**: tap **Open Spotify**, then come back to DiscChanger. Or pick a speaker with the device button at the top.
+- **DiscChanger playlists say they only work at your site's address**: you're on a local copy (see step 2), or the site was published by dragging a folder instead of from GitHub.
+- **DiscChanger playlists won't load on the live site**: in Netlify, open your project's **Logs → Functions → lists** to see what went wrong.
+- **A genre seems to be missing albums**: genres come from Spotify's artist data. Some artists (and "Various Artists" compilations) have none.
 
 ## Next versions
 
-The shuffle logic in `js/shuffle.js` takes any list of albums, so the next versions mostly change which albums go in:
+The shuffle logic in `public/js/shuffle.js` takes any list of albums, so new ways of choosing albums plug into it:
 
-- **v1, album playlists:** done. Album playlists are stored as Spotify playlists.
-- **v2, genres:** Spotify's album objects don't carry useful genres, but artists do. Look up each album's artists with Get Several Artists (available again for Personal-tier apps since December 2026), cache their genres, and filter albums by them.
-- **v3, your own files:** Spotify can't play files from your phone or iCloud, so the app would have to play those itself (an HTML audio player for files you pick, or more realistically a native iPhone app) and hand off between Spotify and local playback at album boundaries.
-- **v4, more services:** each service has its own sign-in and player (Apple Music has MusicKit JS for the web, for example). Note that letting the general public use a Spotify-connected app needs Spotify's Business tier, which requires a registered, verified business.
+- **v1, album playlists:** done.
+- **v2, genres:** done.
+- **v3, your own files:** Spotify can't play files from your phone or iCloud, so the app would have to play those itself (realistically a native iPhone app) and hand off between Spotify and local playback at album boundaries.
+- **v4, more services:** each service has its own sign-in and player (Apple Music has MusicKit JS for the web, for example). Letting the general public use a Spotify-connected app needs Spotify's Business tier, which requires a registered, verified business.
