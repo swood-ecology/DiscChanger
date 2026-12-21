@@ -1,10 +1,11 @@
 // Saves and loads each person's DiscChanger playlists (lists of albums), and
-// the album genres their devices found on MusicBrainz.
+// looks up album genres on Deezer.
 //
 // GET  /api/lists   → { lists, version }
 // PUT  /api/lists   ← { lists, version } → { version }
-// GET  /api/genres  → { albums: { albumId: { g, t } }, artists: { artistName: { g, t } } }
-// PUT  /api/genres  ← { albums: {…}, artists: {…} } → { albums, artists }   (adds to what's saved; counts back)
+// GET  /api/genres  → { albums: { spotifyAlbumId: { g: [genres], t } } }
+// POST /api/genres  ← { albums: [{ id, upc, name, artist }] }
+//                   → { albums: { id: { g, t } }, remaining: [ids], retryAfter }
 //
 // Requests carry the person's Spotify access token. The function asks Spotify
 // who that is and keeps their lists under their Spotify account, so everyone
@@ -27,7 +28,7 @@ export default async (request) => {
   if (user.error) return json({ error: user.error }, user.status);
 
   const store = getStore({ name: "album-lists", consistency: "strong" });
-  if (new URL(request.url).pathname.endsWith("/genres")) return genres(request, store, `users/${user.id}/genres`);
+  if (new URL(request.url).pathname.endsWith("/genres")) return genres(request, store, `users/${user.id}/album-genres`);
   const key = `users/${user.id}`;
 
   if (request.method === "GET") {
@@ -66,58 +67,154 @@ export default async (request) => {
   return json({ error: "Method not allowed" }, 405);
 };
 
-// ---------------------------------------------------------------- genres
+// ---------------------------------------------------------------- genres, from Deezer
 
-const MAX_GENRE_ENTRIES = 20_000; // per kind
+// Spotify doesn't share genres with apps like DiscChanger, but Deezer's public
+// catalog does, with no key needed. Deezer doesn't let web pages call it
+// directly, so this function asks on the page's behalf. Albums are matched by
+// barcode (UPC), which Spotify provides, or else by title and artist.
+
+const DEEZER = "https://api.deezer.com";
+const DEEZER_SPACING_MS = 200; // Deezer allows about 50 requests per 5 seconds
+const TIME_BUDGET_MS = 7_000; // stop early and let the page send the rest
+const MAX_ALBUMS_PER_REQUEST = 15;
+
+class DeezerBusy extends Error {}
 
 async function genres(request, store, key) {
   if (request.method === "GET") {
     const entry = await store.getWithMetadata(key, { type: "json" });
-    return json({ albums: entry?.data?.albums ?? {}, artists: entry?.data?.artists ?? {} });
+    return json({ albums: entry?.data?.albums ?? {} });
   }
-  if (request.method !== "PUT") return json({ error: "Method not allowed" }, 405);
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return json({ error: "That’s too much to save at once." }, 413);
   let body;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(await request.text());
   } catch {
     return json({ error: "The request wasn’t valid JSON." }, 400);
   }
-  const albums = cleanGenreEntries(body?.albums ?? {}, (id) => /^[A-Za-z0-9]{1,64}$/.test(id));
-  const artists = cleanGenreEntries(body?.artists ?? {}, (name) => name.length > 0 && name.length <= 200);
-  if (!albums || !artists) return json({ error: "The genres weren’t in the expected format." }, 400);
+  const albums = (Array.isArray(body?.albums) ? body.albums : [])
+    .slice(0, MAX_ALBUMS_PER_REQUEST)
+    .map((album) => ({
+      id: text(album?.id, 64),
+      upc: text(album?.upc, 20).replace(/\D/g, ""),
+      name: text(album?.name, 300),
+      artist: text(album?.artist, 200),
+    }))
+    .filter((album) => /^[A-Za-z0-9]+$/.test(album.id));
+  if (albums.length === 0) return json({ error: "No albums to look up." }, 400);
 
-  // Add to what's saved. Two devices can save at once, so retry when the
-  // saved copy changed in between.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const current = await store.getWithMetadata(key, { type: "json" });
-    const merged = {
-      albums: { ...(current?.data?.albums ?? {}), ...albums },
-      artists: { ...(current?.data?.artists ?? {}), ...artists },
-    };
-    const counts = { albums: Object.keys(merged.albums).length, artists: Object.keys(merged.artists).length };
-    if (counts.albums > MAX_GENRE_ENTRIES || counts.artists > MAX_GENRE_ENTRIES) return json({ error: "Too many entries." }, 413);
-    const result = await store.setJSON(key, merged, current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
-    if (result.modified) return json(counts);
+  const started = Date.now();
+  const found = {};
+  let retryAfter = 0;
+  for (const album of albums) {
+    if (Date.now() - started > TIME_BUDGET_MS) break;
+    try {
+      found[album.id] = { g: await deezerGenres(album), t: Date.now() };
+    } catch (error) {
+      if (!(error instanceof DeezerBusy)) throw error;
+      retryAfter = 5; // Deezer says slow down: the page waits, then sends the rest
+      break;
+    }
   }
-  return json({ error: "Couldn’t save the genres. Try again." }, 409);
+
+  if (Object.keys(found).length) await saveGenres(store, key, found);
+  return json({
+    albums: found,
+    remaining: albums.map((album) => album.id).filter((id) => !found[id]),
+    retryAfter,
+  });
 }
 
-function cleanGenreEntries(entries, validKey) {
-  if (!entries || typeof entries !== "object" || Array.isArray(entries)) return null;
-  const pairs = Object.entries(entries);
-  if (pairs.length > 2_000) return null;
-  const cleaned = {};
-  for (const [key, entry] of pairs) {
-    if (!validKey(key) || !entry || typeof entry !== "object") continue;
-    cleaned[key] = {
-      g: Array.isArray(entry.g) ? entry.g.slice(0, 8).map((genre) => text(genre, 60).toLowerCase()).filter(Boolean) : [],
-      t: Number.isFinite(entry.t) ? entry.t : Date.now(),
-    };
+async function saveGenres(store, key, found) {
+  // Two devices can save at once, so retry when the saved copy changed in between.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await store.getWithMetadata(key, { type: "json" });
+    const albums = { ...(current?.data?.albums ?? {}), ...found };
+    const result = await store.setJSON(key, { albums }, current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
+    if (result.modified) return;
   }
-  return cleaned;
+}
+
+async function deezerGenres(album) {
+  // 1. By barcode. Spotify and Deezer sometimes write the same barcode with a
+  //    different number of leading zeros.
+  const digits = album.upc.replace(/^0+/, "");
+  const barcodes = digits.length >= 8 ? [...new Set([digits.padStart(12, "0"), digits.padStart(13, "0"), digits])] : [];
+  for (const barcode of barcodes) {
+    const found = await deezer(`/album/upc:${barcode}`);
+    if (found?.id) return genreNames(found);
+  }
+
+  // 2. By title and artist.
+  if (album.name && album.artist) {
+    const title = cleanTitle(album.name);
+    const query = `artist:"${album.artist.replace(/"/g, "")}" album:"${title.replace(/"/g, "")}"`;
+    const results = await deezer(`/search/album?q=${encodeURIComponent(query)}&limit=5`);
+    const match = (results?.data ?? []).find(
+      (item) => sameTitle(item?.title, title) && simple(item?.artist?.name) === simple(album.artist),
+    );
+    if (match?.id) {
+      const full = await deezer(`/album/${match.id}`);
+      if (full?.id) return genreNames(full);
+    }
+  }
+  return [];
+}
+
+function genreNames(album) {
+  return (album.genres?.data ?? [])
+    .map((genre) => text(genre?.name, 60).trim())
+    .filter(Boolean)
+    .slice(0, 4);
+}
+
+let nextDeezerAt = 0;
+
+async function deezer(path) {
+  const wait = nextDeezerAt - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  nextDeezerAt = Date.now() + DEEZER_SPACING_MS;
+
+  let response;
+  try {
+    response = await fetch(DEEZER + path, { headers: { "User-Agent": "DiscChanger (personal album shuffler)" } });
+  } catch {
+    throw new DeezerBusy();
+  }
+  if (response.status === 429 || response.status >= 500) throw new DeezerBusy();
+  const data = await response.json().catch(() => null);
+  if (data?.error) {
+    if (data.error.code === 4 || data.error.code === 700) throw new DeezerBusy(); // quota / busy
+    return null; // 800 "no data" and the like: not found
+  }
+  return data;
+}
+
+// "Abbey Road (Remastered 2019)" → "Abbey Road"
+const EDITION_WORDS = /deluxe|remaster|edition|expanded|anniversary|bonus|version|reissue|mono|stereo|super/i;
+
+function cleanTitle(title) {
+  let cleaned = String(title ?? "");
+  cleaned = cleaned.replace(/\s*[([][^)\]]*[)\]]/g, (part) => (EDITION_WORDS.test(part) ? "" : part));
+  cleaned = cleaned.replace(/\s+-\s+([^-]+)$/, (part, tail) => (EDITION_WORDS.test(tail) ? "" : part));
+  return cleaned.trim() || String(title ?? "").trim();
+}
+
+function sameTitle(a, b) {
+  const x = simple(cleanTitle(a));
+  const y = simple(b);
+  return Boolean(x && y) && (x === y || x.startsWith(y) || y.startsWith(x));
+}
+
+function simple(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, "");
 }
 
 // ---------------------------------------------------------------- who is asking

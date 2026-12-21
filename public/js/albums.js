@@ -15,12 +15,12 @@ export function describeAlbum(album) {
     uri: album.uri ?? `spotify:album:${album.id}`,
     name: album.name || "Untitled album",
     artists: (album.artists ?? []).map((artist) => artist.name).filter(Boolean),
-    upc: album.external_ids?.upc ?? null, // barcode, for finding the album on MusicBrainz
     type: album.album_type, // "album", "single" or "compilation"
     year: (album.release_date ?? "").slice(0, 4),
     image: images[0]?.url ?? null,
     thumb: thumb?.url ?? null,
     url: album.external_urls?.spotify ?? null,
+    upc: album.external_ids?.upc ?? null, // barcode, for matching the album on Deezer (genres)
   };
 }
 

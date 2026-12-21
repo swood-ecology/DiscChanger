@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.6 (December 21, 2026)
+
+- **Genres now come from Deezer.** MusicBrainz was slow (one request a second), often too busy to answer, and missing many albums. Deezer's public catalog matches albums exactly by barcode, allows about ten requests a second, and gives each album broad genres like Pop, Rock, Jazz or Soul & Funk. Your library is covered in about two minutes.
+- Your DiscChanger site asks Deezer (Deezer doesn't let web pages ask it directly) and saves the results under your Spotify account, so other devices get them straight away.
+- Albums with Christmas or holiday in the title also count as "Christmas", since Deezer has no Christmas section.
+- What the MusicBrainz versions saved in your browser is cleared.
+
 ## v2.4 (December 21, 2026)
 
 - **Genres from artists and albums.** Each album now gets its artist's genres plus its own genres from MusicBrainz, so far more albums have a genre and album-specific ones like "christmas music" still work.

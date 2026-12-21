@@ -1,7 +1,7 @@
 // The album-shuffle engine. Pure functions only: no network, no DOM.
 //
-// v0 feeds it every album in your library. v1 (album playlists) and v2
-// (genres) only need to change which albums go in: the shuffling stays here.
+// Your library, DiscChanger playlists and Spotify playlists all come down to
+// a list of albums; the shuffling of that list happens here.
 
 // Spotify playlists hold at most 10,000 items.
 export const PLAYLIST_TRACK_LIMIT = 10_000;

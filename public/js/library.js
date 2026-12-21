@@ -6,7 +6,7 @@ import { spotify, SpotifyError } from "./api.js";
 import { store } from "./storage.js";
 import { describeAlbum } from "./albums.js";
 
-const CACHE_KEY = "library.v3"; // v3 adds barcodes, which genre look-ups use
+const CACHE_KEY = "library.v3";
 
 // Re-read the library in the background when the copy is older than this.
 export const LIBRARY_MAX_AGE_MS = 12 * 60 * 60 * 1000;
