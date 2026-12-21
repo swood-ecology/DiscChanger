@@ -15,7 +15,7 @@ export function describeAlbum(album) {
     uri: album.uri ?? `spotify:album:${album.id}`,
     name: album.name || "Untitled album",
     artists: (album.artists ?? []).map((artist) => artist.name).filter(Boolean),
-    artistIds: (album.artists ?? []).map((artist) => artist.id).filter(Boolean), // for genres
+    upc: album.external_ids?.upc ?? null, // barcode, for finding the album on MusicBrainz
     type: album.album_type, // "album", "single" or "compilation"
     year: (album.release_date ?? "").slice(0, 4),
     image: images[0]?.url ?? null,

@@ -105,7 +105,6 @@ export const spotify = {
   savedAlbums: (offset = 0) => api("/me/albums", { query: { limit: 50, offset } }),
   albumTracks: (albumId, offset = 0) => api(`/albums/${albumId}/tracks`, { query: { limit: 50, offset } }),
   severalAlbums: (ids) => api("/albums", { query: { ids: ids.join(",") } }), // up to 20 IDs
-  severalArtists: (ids) => api("/artists", { query: { ids: ids.join(",") } }), // up to 50 IDs
 
   // Playlists
   myPlaylists: (offset = 0) => api("/me/playlists", { query: { limit: 50, offset } }),

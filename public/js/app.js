@@ -8,9 +8,9 @@ import {
   cachedLibrary,
   fetchLibrary,
   LIBRARY_MAX_AGE_MS,
-  libraryGenres,
   searchSpotifyAlbums,
 } from "./library.js";
+import { cachedGenreIndex, findGenres, genresInLibrary } from "./genres.js";
 import { fetchMyPlaylists, fetchPlaylistAlbums } from "./spotifyPlaylists.js";
 import { eligibleAlbums, locateAlbum, shuffled, trackNumberInAlbum } from "./shuffle.js";
 import { listAlbum, matchesQuery } from "./albums.js";
@@ -49,8 +49,10 @@ const state = {
   listFilter: "",
   detail: null, // the DiscChanger playlist open on its page
   pickerKind: null, // what the "Shuffle from" menu shows: library, genre, list or spotify
-  genres: null, // [{ genre, albumIds }] for your library
-  genresLoading: false,
+  genres: null, // [{ genre, albumIds }] for your library, from MusicBrainz
+  genreIndex: cachedGenreIndex(), // album ID → { g: [genres] }
+  genresLoading: false, // looking up genres on MusicBrainz
+  genreProgress: null, // { done, total } while looking up
   genresError: null,
   spotifyPlaylists: null, // your Spotify playlists
   spotifyPlaylistsLoading: false,
@@ -98,8 +100,9 @@ async function boot() {
   setInterval(updateProgress, 1000);
 
   loadAlbumLists();
+  refreshGenreList();
   const source = currentSource();
-  if (source.type === "genre") loadGenres();
+  if (source.type === "genre") loadGenres(); // also picks up albums saved since last time
   if (source.type === "spotify") {
     loadSpotifyPlaylists();
     loadSpotifyAlbums(source.id).catch(() => {});
@@ -301,10 +304,8 @@ async function loadLibrary() {
         : "Getting your saved albums from Spotify…";
       $("loading-meter").style.width = total ? `${Math.round((done / total) * 100)}%` : "0%";
     });
-    if (state.genres) {
-      state.genres = null; // the library changed: work genres out again
-      if (currentSource().type === "genre") loadGenres();
-    }
+    refreshGenreList();
+    if (currentSource().type === "genre") loadGenres(); // look up any newly saved albums
     return true;
   } catch (error) {
     handleError(error, state.library ? undefined : { label: "Try again", run: () => window.location.reload() });
@@ -418,7 +419,7 @@ function setSource(source) {
 
 // Shown in the player: "Album 3 of 12, from …"
 function sourceLabel(source) {
-  if (source.type === "genre") return `your “${source.genre}” albums`;
+  if (source.type === "genre") return `your “${genreLabel(source.genre)}” albums`;
   if (source.type === "list") return `“${findList(source.id)?.name ?? "DiscChanger playlist"}”`;
   if (source.type === "spotify") return `“${source.name}”`;
   return "your library";
@@ -427,7 +428,7 @@ function sourceLabel(source) {
 function emptySourceMessage(source) {
   if (source.type === "list") return "That DiscChanger playlist has no albums yet. Add some on its page, then shuffle.";
   if (source.type === "spotify") return "That Spotify playlist has no songs DiscChanger can play.";
-  if (source.type === "genre") return `None of your saved albums are “${source.genre}”.`;
+  if (source.type === "genre") return `None of your saved albums are “${genreLabel(source.genre)}”.`;
   return "There are no albums to shuffle. Save some albums in Spotify, then refresh your library.";
 }
 
@@ -448,9 +449,8 @@ function genreAlbums(genre) {
 
 async function albumsForSource(source, onProgress) {
   if (source.type === "genre") {
-    if (!state.genres) await loadGenres();
     const albums = genreAlbums(source.genre);
-    if (!albums) throw new Error(`None of your saved albums are “${source.genre}” any more. Pick another genre.`);
+    if (!albums) throw new Error(`None of your saved albums are “${genreLabel(source.genre)}” any more. Pick another genre.`);
     return albums;
   }
   if (source.type === "spotify") return loadSpotifyAlbums(source.id, { fresh: true });
@@ -469,7 +469,7 @@ async function albumsForSource(source, onProgress) {
 function chooseKind(kind) {
   state.pickerKind = kind;
   if (kind === "library") return setSource({ type: "library" });
-  if (kind === "genre" && !state.genres) loadGenres();
+  if (kind === "genre") loadGenres(); // quick when everything's been looked up already
   if (kind === "list" && !state.lists) loadAlbumLists();
   if (kind === "spotify" && !state.spotifyPlaylists) loadSpotifyPlaylists();
   pickFirstItem(kind);
@@ -493,7 +493,7 @@ function chooseItem(kind, value) {
 // [{ value, label }] for the second menu, or null while loading.
 function pickerItems(kind) {
   if (kind === "genre") {
-    return state.genres?.map(({ genre, albumIds }) => ({ value: genre, label: `${genre} (${albumIds.length})` })) ?? null;
+    return state.genres?.map(({ genre, albumIds }) => ({ value: genre, label: `${genreLabel(genre)} (${albumIds.length})` })) ?? null;
   }
   if (kind === "list") {
     return state.lists?.map((list) => ({ value: list.id, label: `${list.name} (${countText(list.albums.length, "album")})` })) ?? null;
@@ -502,23 +502,41 @@ function pickerItems(kind) {
   return [];
 }
 
+// Genres come from MusicBrainz, looked up in the background. The menu fills
+// in as they're found; albums looked up before are known straight away.
 async function loadGenres() {
   if (state.genresLoading || !state.library) return;
   state.genresLoading = true;
   state.genresError = null;
   render();
   try {
-    state.genres = await libraryGenres(state.library.albums, (done, total) => {
-      $("library-text").textContent = `Reading genres (${done} of ${total} artists)…`;
+    await findGenres(state.library.albums, (index, progress) => {
+      state.genreIndex = index;
+      state.genreProgress = progress.total ? progress : null;
+      refreshGenreList();
+      pickFirstItem("genre");
+      render();
     });
   } catch (error) {
     state.genresError = error;
     handleError(error, { label: "Try again", run: loadGenres });
   } finally {
     state.genresLoading = false;
+    state.genreProgress = null;
+    refreshGenreList();
     pickFirstItem("genre");
     render();
   }
+}
+
+function refreshGenreList() {
+  if (!state.library) return;
+  const genres = genresInLibrary(state.library.albums, state.genreIndex ?? {});
+  state.genres = genres.length || !state.genresLoading ? genres : null;
+}
+
+function genreLabel(genre) {
+  return genre.charAt(0).toUpperCase() + genre.slice(1);
 }
 
 async function loadSpotifyPlaylists() {
@@ -787,7 +805,7 @@ function renderStart() {
   let title;
   let sourceAlbums = library;
   if (source.type === "genre") {
-    title = `Your “${source.genre}” albums, shuffled whole.`;
+    title = `Your “${genreLabel(source.genre)}” albums, shuffled whole.`;
     sourceAlbums = genreAlbums(source.genre) ?? library;
   } else if (source.type === "list" || source.type === "spotify") {
     const name = source.type === "list" ? findList(source.id)?.name : source.name;
@@ -925,13 +943,19 @@ function renderSourcePicker() {
     (kind === "list" && state.listsLoading) ||
     (kind === "spotify" && state.spotifyPlaylistsLoading);
   let options;
-  if (!items) options = [{ value: "", label: loading ? "Loading…" : "Couldn’t load these" }];
+  if (!items) options = [{ value: "", label: loading ? (kind === "genre" ? "Finding genres…" : "Loading…") : "Couldn’t load these" }];
   else if (items.length === 0) {
     options = [
       {
         value: "",
         label:
-          kind === "genre" ? "No genres found" : kind === "list" ? "No DiscChanger playlists yet" : "No Spotify playlists found",
+          kind === "genre"
+            ? loading
+              ? "Finding genres…"
+              : "No genres found"
+            : kind === "list"
+              ? "No DiscChanger playlists yet"
+              : "No Spotify playlists found",
       },
     ];
   } else options = items;
@@ -964,6 +988,10 @@ function renderLibraryLine() {
   const parts = [];
   let link = null;
 
+  if (kind === "genre" && state.genreProgress) {
+    const { done, total } = state.genreProgress;
+    parts.push(`Finding genres on MusicBrainz: ${done} of ${countText(total, "album")}. Genres fill in as they’re found.`);
+  }
   if (kind !== source.type) {
     // A kind was chosen but nothing in it yet; the menu says why.
   } else if (source.type === "list") {
@@ -976,7 +1004,7 @@ function renderLibraryLine() {
     link = { href: `#spotify-${encodeURIComponent(source.id)}`, label: "See its albums" };
   } else if (source.type === "genre") {
     const albums = genreAlbums(source.genre);
-    parts.push(albums ? `${countText(albums.length, "album")} in your library are “${source.genre}”.` : "Reading genres…");
+    if (albums) parts.push(`${countText(albums.length, "album")} in your library are “${genreLabel(source.genre)}”.`);
   } else {
     const albums = state.library?.albums ?? [];
     const eligible = eligibleAlbums(albums, state.settings).length;
@@ -992,7 +1020,7 @@ function renderLibraryLine() {
     }
   }
 
-  if (!state.genresLoading || source.type !== "genre") $("library-text").textContent = parts.join(" ");
+  $("library-text").textContent = parts.join(" ");
   $("refresh-library").hidden = state.libraryLoading || kind === "list" || kind === "spotify";
   $("edit-source").hidden = !link;
   if (link) {

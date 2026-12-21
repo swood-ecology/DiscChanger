@@ -6,7 +6,7 @@ import { spotify, SpotifyError } from "./api.js";
 import { store } from "./storage.js";
 import { describeAlbum } from "./albums.js";
 
-const CACHE_KEY = "library.v2"; // v2 adds artist IDs, which genres need
+const CACHE_KEY = "library.v3"; // v3 adds barcodes, which genre look-ups use
 
 // Re-read the library in the background when the copy is older than this.
 export const LIBRARY_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -101,42 +101,4 @@ export async function albumsWithTracks(albums, libraryAlbums = [], onProgress) {
 export async function searchSpotifyAlbums(query) {
   const data = await spotify.searchAlbums(query);
   return (data?.albums?.items ?? []).filter((album) => album?.id).map((album) => ({ ...describeAlbum(album), tracks: [] }));
-}
-
-// ---------------------------------------------------------------- genres
-
-const GENRES_KEY = "artistGenres.v1";
-const GENRES_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-
-// Spotify gives genres to artists, not albums. An album's genres are those
-// of its artists. Returns [{ genre, albumIds }], biggest genres first.
-export async function libraryGenres(albums, onProgress) {
-  const cached = store.get(GENRES_KEY);
-  const fresh = cached && Date.now() - cached.fetchedAt < GENRES_MAX_AGE_MS;
-  const genresByArtist = fresh ? { ...cached.genres } : {};
-
-  const artistIds = [...new Set(albums.flatMap((album) => album.artistIds ?? []))];
-  const missing = artistIds.filter((id) => !(id in genresByArtist));
-  for (let i = 0; i < missing.length; i += 50) {
-    const ids = missing.slice(i, i + 50);
-    const data = await spotify.severalArtists(ids);
-    for (const artist of data?.artists ?? []) {
-      if (artist?.id) genresByArtist[artist.id] = (artist.genres ?? []).slice(0, 12);
-    }
-    for (const id of ids) genresByArtist[id] ??= []; // unknown artists: no genres
-    onProgress?.(Math.min(i + 50, missing.length), missing.length);
-  }
-  store.set(GENRES_KEY, { fetchedAt: fresh ? cached.fetchedAt : Date.now(), genres: genresByArtist });
-
-  const albumsByGenre = new Map();
-  for (const album of albums) {
-    const genres = new Set((album.artistIds ?? []).flatMap((id) => genresByArtist[id] ?? []));
-    for (const genre of genres) {
-      if (!albumsByGenre.has(genre)) albumsByGenre.set(genre, []);
-      albumsByGenre.get(genre).push(album.id);
-    }
-  }
-  return [...albumsByGenre]
-    .map(([genre, albumIds]) => ({ genre, albumIds }))
-    .sort((a, b) => b.albumIds.length - a.albumIds.length || a.genre.localeCompare(b.genre));
 }

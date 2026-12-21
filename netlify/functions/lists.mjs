@@ -1,7 +1,10 @@
-// Saves and loads each person's DiscChanger playlists (lists of albums).
+// Saves and loads each person's DiscChanger playlists (lists of albums), and
+// the album genres their devices found on MusicBrainz.
 //
-// GET  /api/lists  → { lists, version }
-// PUT  /api/lists  ← { lists, version } → { version }
+// GET  /api/lists   → { lists, version }
+// PUT  /api/lists   ← { lists, version } → { version }
+// GET  /api/genres  → { genres: { albumId: { g, src, t } } }
+// PUT  /api/genres  ← { entries: { albumId: { g, src, t } } } → { count }   (adds to what's saved)
 //
 // Requests carry the person's Spotify access token. The function asks Spotify
 // who that is and keeps their lists under their Spotify account, so everyone
@@ -13,7 +16,7 @@
 
 import { getStore } from "@netlify/blobs";
 
-export const config = { path: "/api/lists" };
+export const config = { path: ["/api/lists", "/api/genres"] };
 
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_LISTS = 200;
@@ -24,6 +27,7 @@ export default async (request) => {
   if (user.error) return json({ error: user.error }, user.status);
 
   const store = getStore({ name: "album-lists", consistency: "strong" });
+  if (new URL(request.url).pathname.endsWith("/genres")) return genres(request, store, `users/${user.id}/genres`);
   const key = `users/${user.id}`;
 
   if (request.method === "GET") {
@@ -61,6 +65,60 @@ export default async (request) => {
 
   return json({ error: "Method not allowed" }, 405);
 };
+
+// ---------------------------------------------------------------- genres
+
+const MAX_GENRE_ENTRIES = 20_000;
+
+async function genres(request, store, key) {
+  if (request.method === "GET") {
+    const entry = await store.getWithMetadata(key, { type: "json" });
+    return json({ genres: entry?.data?.genres ?? {} });
+  }
+  if (request.method !== "PUT") return json({ error: "Method not allowed" }, 405);
+
+  const text = await request.text();
+  if (text.length > MAX_BODY_BYTES) return json({ error: "That’s too much to save at once." }, 413);
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: "The request wasn’t valid JSON." }, 400);
+  }
+  const entries = cleanGenreEntries(body?.entries);
+  if (!entries) return json({ error: "The genres weren’t in the expected format." }, 400);
+
+  // Add to what's saved. Two devices can save at once, so retry when the
+  // saved copy changed in between.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await store.getWithMetadata(key, { type: "json" });
+    const merged = { ...(current?.data?.genres ?? {}), ...entries };
+    if (Object.keys(merged).length > MAX_GENRE_ENTRIES) return json({ error: "Too many albums." }, 413);
+    const result = await store.setJSON(
+      key,
+      { genres: merged },
+      current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true },
+    );
+    if (result.modified) return json({ count: Object.keys(merged).length });
+  }
+  return json({ error: "Couldn’t save the genres. Try again." }, 409);
+}
+
+function cleanGenreEntries(entries) {
+  if (!entries || typeof entries !== "object" || Array.isArray(entries)) return null;
+  const pairs = Object.entries(entries);
+  if (pairs.length > 2_000) return null;
+  const cleaned = {};
+  for (const [id, entry] of pairs) {
+    if (!/^[A-Za-z0-9]{1,64}$/.test(id) || !entry || typeof entry !== "object") continue;
+    cleaned[id] = {
+      g: Array.isArray(entry.g) ? entry.g.slice(0, 8).map((genre) => text(genre, 60).toLowerCase()).filter(Boolean) : [],
+      src: ["album", "artist", "none"].includes(entry.src) ? entry.src : "none",
+      t: Number.isFinite(entry.t) ? entry.t : Date.now(),
+    };
+  }
+  return cleaned;
+}
 
 // ---------------------------------------------------------------- who is asking
 

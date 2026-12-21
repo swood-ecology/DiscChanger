@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1 (December 21, 2026)
+
+- **Genres now come from MusicBrainz.** Spotify no longer shares genres with apps like DiscChanger, so v2's genre option found none. DiscChanger now finds each album on MusicBrainz (by title and artist, or barcode) and uses that album's genres, or its artist's when the album has none.
+- The look-up runs once per album at one request per second, fills the genre menu in as it goes, and is saved on your site so your other devices don't repeat it.
+- The footer credits MusicBrainz.
+
 ## v2 (December 21, 2026)
 
 Covers the roadmap's v1 (album playlists) and v2 (genres).

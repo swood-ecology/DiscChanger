@@ -1,4 +1,4 @@
-# DiscChanger (v2)
+# DiscChanger (v2.1)
 
 Plays albums in random order, each one from first track to last. Shuffle the albums saved in your Spotify library, just one genre of them, a DiscChanger playlist (a list of albums you make in the app), or one of your Spotify playlists.
 
@@ -21,9 +21,19 @@ Because Spotify itself is playing a normal playlist, music keeps going after you
 Under **Shuffle from** on the main page:
 
 - **Your library:** the albums saved in Your Library → Albums. "Albums per shuffle" picks how many.
-- **A genre in your library:** Spotify gives genres to artists, not albums, so an album counts as every genre of its artists. Genres are looked up the first time you choose this and remembered for a month.
+- **A genre in your library:** genres come from [MusicBrainz](https://musicbrainz.org), the free, open music encyclopedia, because Spotify no longer shares genres with apps like DiscChanger. See "Genres" below.
 - **A DiscChanger playlist:** a list of albums you make on the **Playlists** page (see below). All its albums play.
 - **A Spotify playlist:** any playlist you made or follow. DiscChanger groups its songs by album and plays the albums in random order, each in its own track order. Songs that aren't in the playlist are skipped, so a playlist of whole albums plays them whole.
+
+### Genres
+
+The first time you choose **A genre in your library**, DiscChanger looks up each of your saved albums on MusicBrainz: it finds the album by title and artist (or by its barcode) and takes the genres people on MusicBrainz have given it, keeping up to five. If MusicBrainz has no genres for an album, it uses the artist's genres instead. Albums with neither have no genre.
+
+MusicBrainz asks every app to make at most one request per second, so the first look-up takes a while: roughly 5 to 10 minutes for 300 albums. The genre menu fills in as albums are found, and you can shuffle any time. Keep the page open and on screen until it says it's done; browsers slow down pages in background tabs.
+
+Results are saved in your browser and on your DiscChanger site under your Spotify account, so your other devices get them without looking anything up, and later only newly saved albums need a look-up. Albums with no genre are tried again after two months.
+
+Genre names are MusicBrainz's, such as "christmas music" or "indie rock".
 
 ### DiscChanger playlists
 
@@ -47,7 +57,8 @@ Spotify has no such thing as a playlist of albums, so your DiscChanger site stor
 | `public/config.js` | Your Spotify Client ID and the name of the playing playlist |
 | `public/js/auth.js` | Spotify sign-in (Authorization Code with PKCE) and token refresh |
 | `public/js/api.js` | Spotify Web API calls, with retry on rate limits |
-| `public/js/library.js` | Reads and caches your saved albums and their genres; looks up the songs of other albums; Spotify album search |
+| `public/js/library.js` | Reads and caches your saved albums; looks up the songs of other albums; Spotify album search |
+| `public/js/genres.js` | Finds album genres on MusicBrainz, one request per second, and remembers them |
 | `public/js/lists.js` | Loads and saves your DiscChanger playlists through your site |
 | `public/js/spotifyPlaylists.js` | Lists your Spotify playlists and reads one as a set of albums |
 | `public/js/albums.js` | Small helpers for album data and searching |
@@ -55,7 +66,7 @@ Spotify has no such thing as a playlist of albums, so your DiscChanger site stor
 | `public/js/player.js` | Writes the playing playlist and controls playback |
 | `public/js/tint.js` | Picks a color from the album cover for the page tint |
 | `public/js/app.js` | Connects the screens to everything above |
-| `netlify/functions/lists.mjs` | The server function that stores DiscChanger playlists |
+| `netlify/functions/lists.mjs` | The server function that stores DiscChanger playlists and found genres |
 | `netlify.toml` | Tells Netlify to publish `public/` and where the function is |
 | `package.json` | Lists `@netlify/blobs`, which Netlify installs when it builds |
 | `CHANGELOG.md` | What changed in each version |
@@ -116,7 +127,8 @@ Each person needs Spotify Premium to control playback.
 - **“Spotify is asleep on your devices”**: tap **Open Spotify**, then come back to DiscChanger. Or pick a speaker with the device button at the top.
 - **DiscChanger playlists say they only work at your site's address**: you're on a local copy (see step 2), or the site was published by dragging a folder instead of from GitHub.
 - **DiscChanger playlists won't load on the live site**: in Netlify, open your project's **Logs → Functions → lists** to see what went wrong.
-- **A genre seems to be missing albums**: genres come from Spotify's artist data. Some artists (and "Various Artists" compilations) have none.
+- **A genre seems to be missing albums**: genres come from MusicBrainz, where some albums and artists (and many "Various Artists" compilations) have none, or are filed under a related genre.
+- **“MusicBrainz is busy or can’t be reached”**: the look-up stopped partway. Albums found so far are kept; choose the genre option again later to carry on.
 
 ## Next versions
 

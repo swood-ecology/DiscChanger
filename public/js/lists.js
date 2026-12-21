@@ -29,14 +29,14 @@ export class ListsConflict extends Error {
 }
 
 export async function loadLists() {
-  const { status, data } = await request("GET");
+  const { status, data } = await callSite(ENDPOINT, "GET");
   if (status !== 200) throw new ListsError(data?.error ?? `Couldn’t load your album playlists (${status}).`, { status });
   return { lists: Array.isArray(data.lists) ? data.lists : [], version: data.version ?? null };
 }
 
 // Saves all lists. `version` is what the last load or save returned.
 export async function saveLists(lists, version) {
-  const { status, data } = await request("PUT", { lists, version });
+  const { status, data } = await callSite(ENDPOINT, "PUT", { lists, version });
   if (status === 409) throw new ListsConflict(Array.isArray(data?.lists) ? data.lists : [], data?.version ?? null);
   if (status !== 200) throw new ListsError(data?.error ?? `Couldn’t save your album playlists (${status}).`, { status });
   return data.version ?? null;
@@ -46,12 +46,13 @@ export function newListId() {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 }
 
-async function request(method, body) {
+// Calls one of your site's /api endpoints with your Spotify sign-in.
+export async function callSite(path, method, body) {
   for (let attempt = 0; ; attempt++) {
     const token = await getAccessToken();
     let response;
     try {
-      response = await fetch(ENDPOINT, {
+      response = await fetch(path, {
         method,
         cache: "no-store",
         headers: {
@@ -61,7 +62,7 @@ async function request(method, body) {
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new ListsError("Can’t reach your DiscChanger site to load or save DiscChanger playlists. Check your connection.");
+      throw new ListsError("Can’t reach your DiscChanger site. Check your connection.");
     }
 
     // The Spotify token can expire between our check and the site's: refresh once.
