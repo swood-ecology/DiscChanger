@@ -107,3 +107,4 @@ The shuffle logic in `js/shuffle.js` takes any list of albums, so the next versi
 - **v3, your own files:** Spotify can't play files from your phone or iCloud, so the app would have to play those itself (an HTML audio player for files you pick, or more realistically a native iPhone app) and hand off between Spotify and local playback at album boundaries.
 - **v4, more services:** each service has its own sign-in and player (Apple Music has MusicKit JS for the web, for example). Note that letting the general public use a Spotify-connected app needs Spotify's Business tier, which requires a registered, verified business.
 # DiscChanger
+# DiscChanger
