@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.2 (December 21, 2026)
+
+- New opening line on the start and sign-in screens: "Listen to albums, like you used to." The explanation of the "DiscChanger now playing" playlist moved to small print by the Shuffle button, shown until your first shuffle.
+
 ## v2.1 (December 21, 2026)
 
 - **Genres now come from MusicBrainz.** Spotify no longer shares genres with apps like DiscChanger, so v2's genre option found none. DiscChanger now finds each album on MusicBrainz (by title and artist, or barcode) and uses that album's genres, or its artist's when the album has none.

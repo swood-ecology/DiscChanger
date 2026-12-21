@@ -1,4 +1,4 @@
-# DiscChanger (v2.1)
+# DiscChanger (v2.2)
 
 Plays albums in random order, each one from first track to last. Shuffle the albums saved in your Spotify library, just one genre of them, a DiscChanger playlist (a list of albums you make in the app), or one of your Spotify playlists.
 

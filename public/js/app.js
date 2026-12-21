@@ -783,6 +783,7 @@ function render() {
   $("player").hidden = !hasSession;
   $("shuffle-panel").classList.toggle("is-first", !hasSession);
   $("shuffle-heading").hidden = !hasSession;
+  $("playlist-note").hidden = hasSession; // explained once, before the first shuffle
 
   if (hasSession) {
     renderNow();
@@ -802,19 +803,11 @@ function renderStart() {
   const library = state.library?.albums ?? [];
   const count = library.length;
 
-  let title;
   let sourceAlbums = library;
-  if (source.type === "genre") {
-    title = `Your “${genreLabel(source.genre)}” albums, shuffled whole.`;
-    sourceAlbums = genreAlbums(source.genre) ?? library;
-  } else if (source.type === "list" || source.type === "spotify") {
-    const name = source.type === "list" ? findList(source.id)?.name : source.name;
-    title = `“${name ?? "Your playlist"}”, shuffled whole.`;
-    sourceAlbums =
-      (source.type === "list" ? findList(source.id)?.albums : state.spotifyAlbums.get(source.id)?.albums) ?? library;
-  } else {
-    title = count === 0 ? "No saved albums yet." : `Your ${count} ${count === 1 ? "album" : "albums"}, shuffled whole.`;
-  }
+  if (source.type === "genre") sourceAlbums = genreAlbums(source.genre) ?? library;
+  if (source.type === "list") sourceAlbums = findList(source.id)?.albums ?? library;
+  if (source.type === "spotify") sourceAlbums = state.spotifyAlbums.get(source.id)?.albums ?? library;
+  const title = source.type === "library" && count === 0 ? "No saved albums yet." : "Listen to albums, like you used to.";
   $("start-title").textContent = title;
   const empty = source.type === "library" && count === 0;
   $("start-lede").hidden = empty;

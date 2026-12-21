@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>DiscChanger</title>
-    <meta name="description" content="Plays albums in random order, each one from first track to last: your Spotify library, a genre, or a playlist." />
+    <meta name="description" content="Listen to albums, like you used to. DiscChanger shuffles albums, not songs, and plays each one from the first track to the last." />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="DiscChanger" />
@@ -53,10 +53,10 @@
       </section>
 
       <section class="view view-narrow" id="view-signin" hidden>
-        <h1 class="display">Shuffle albums, not songs.</h1>
+        <h1 class="display">Listen to albums, like you used to.</h1>
         <p class="lede">
-          DiscChanger plays albums in random order, each one from first track to last: your saved albums, a genre, or a
-          playlist.
+          DiscChanger shuffles albums, not songs. It picks which album comes next and plays each one from the first track
+          to the last, the way it was made to be heard.
         </p>
         <button type="button" class="button" id="sign-in">Connect Spotify</button>
         <p class="fine">
@@ -75,11 +75,10 @@
         <div class="page" id="page-player">
         <div class="start" id="start" hidden>
           <div class="crate" id="crate" aria-hidden="true"></div>
-          <h1 class="display" id="start-title">Your albums, shuffled whole.</h1>
+          <h1 class="display" id="start-title">Listen to albums, like you used to.</h1>
           <p class="lede" id="start-lede">
-            DiscChanger puts albums in random order and plays each one start to finish. It writes that order into a
-            private Spotify playlist called <span data-playlist-name></span>, so the music keeps going after you close
-            this page.
+            Shuffle albums, not songs. DiscChanger picks which album comes next and plays each one from the first track
+            to the last, the way it was made to be heard.
           </p>
           <p class="lede" id="start-empty" hidden>
             In Spotify, save a few albums to your library with the + button, then refresh your library here.
@@ -179,6 +178,10 @@
             <span id="library-text"></span>
             <button type="button" class="link-button" id="refresh-library">Refresh library</button>
             <a class="link-button" id="edit-source" href="#playlists" hidden>Edit this playlist</a>
+          </p>
+          <p class="fine" id="playlist-note">
+            DiscChanger plays through a private Spotify playlist called <span data-playlist-name></span>, so the music
+            keeps going after you close this page.
           </p>
         </section>
         </div>
@@ -303,7 +306,7 @@
     </dialog>
 
     <footer class="footer">
-      DiscChanger v2.1. Music, album art and album details come from
+      DiscChanger v2.2. Music, album art and album details come from
       <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a>. Genres come from
       <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a>.
     </footer>
