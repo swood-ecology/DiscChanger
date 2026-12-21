@@ -629,7 +629,36 @@ code {
 }
 
 .queue li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   border-bottom: 1px solid var(--rule);
+}
+
+/* Take an album out of this shuffle */
+.queue-exclude {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.queue-exclude svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.queue-exclude:hover {
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  color: var(--ink);
 }
 
 .queue-item {
@@ -695,11 +724,12 @@ code {
   font-weight: 700;
 }
 
-.is-past .queue-item {
+.is-past .queue-item,
+.is-past .queue-exclude {
   opacity: 0.5;
 }
 
-.is-current .queue-item {
+.is-current {
   background: color-mix(in oklab, var(--album) 14%, transparent);
   box-shadow: inset 4px 0 0 var(--ink);
 }

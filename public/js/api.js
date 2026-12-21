@@ -114,7 +114,10 @@ export const spotify = {
   updatePlaylist: (id, details) => api(`/playlists/${id}`, { method: "PUT", body: details }),
   playlistItems: (id, offset = 0) => api(`/playlists/${id}/items`, { query: { limit: 100, offset } }),
   replacePlaylistItems: (id, uris) => api(`/playlists/${id}/items`, { method: "PUT", body: { uris } }),
-  addPlaylistItems: (id, uris) => api(`/playlists/${id}/items`, { method: "POST", body: { uris } }),
+  addPlaylistItems: (id, uris, position) =>
+    api(`/playlists/${id}/items`, { method: "POST", body: position === undefined ? { uris } : { uris, position } }),
+  removePlaylistItems: (id, uris) =>
+    api(`/playlists/${id}/items`, { method: "DELETE", body: { items: uris.map((uri) => ({ uri })) } }),
 
   // Search (Spotify returns at most 10 results per request)
   searchAlbums: (query) => api("/search", { query: { q: query, type: "album", limit: 10 } }),

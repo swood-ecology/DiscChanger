@@ -31,7 +31,11 @@ export class ListsConflict extends Error {
 export async function loadLists() {
   const { status, data } = await callSite(ENDPOINT, "GET");
   if (status !== 200) throw new ListsError(data?.error ?? `Couldn’t load your album playlists (${status}).`, { status });
-  return { lists: Array.isArray(data.lists) ? data.lists : [], version: data.version ?? null };
+  return {
+    lists: Array.isArray(data.lists) ? data.lists : [],
+    version: data.version ?? null,
+    hadExclusions: Boolean(data.exclusions && Object.keys(data.exclusions).length), // saved by v3
+  };
 }
 
 // Saves all lists. `version` is what the last load or save returned.

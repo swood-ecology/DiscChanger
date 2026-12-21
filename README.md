@@ -1,4 +1,4 @@
-# DiscChanger (v2.8)
+# DiscChanger (v3.1)
 
 Listen to albums, like you used to. DiscChanger plays albums in random order, each one from first track to last: the albums saved in your Spotify library, just one genre of them, a DiscChanger playlist (a list of albums you make in the app), or one of your Spotify playlists.
 
@@ -32,6 +32,10 @@ Spotify doesn't share genres with apps like DiscChanger, so they come from [Deez
 Deezer's genres are broad, like a record shop's sections: Pop, Rock, Jazz, Soul & Funk, Classical, and so on, and an album can be in more than one. Deezer has no Christmas section, so albums with Christmas or holiday in the title also count as **Christmas**. For holiday albums with other titles, make a DiscChanger playlist.
 
 Results are saved on your DiscChanger site under your Spotify account, so your other devices get them straight away, and later only newly saved albums are looked up. Albums Deezer doesn't have are tried again after a month. Genres need the live site: on a copy running on your computer the option says so.
+
+### Taking an album out of a shuffle
+
+Every album in the **Album order** list has a **×** button. It takes the album out of the shuffle that's playing, and only that: if it's the album playing now, the next one starts. Nothing is remembered, since there are all sorts of reasons to skip an album on a given day, so the album still comes up in later shuffles, and playlists aren't changed. Each one offers **Undo**, which puts the album back where it was.
 
 ### DiscChanger playlists
 
@@ -133,5 +137,6 @@ The shuffle logic in `public/js/shuffle.js` takes any list of albums, so new way
 
 - **v1, album playlists:** done.
 - **v2, genres:** done, using Deezer's genres (Spotify doesn't share its own).
-- **v3, your own files:** Spotify can't play files from your phone or iCloud, so the app would have to play those itself (realistically a native iPhone app) and hand off between Spotify and local playback at album boundaries.
-- **v4, more services:** each service has its own sign-in and player (Apple Music has MusicKit JS for the web, for example). Letting the general public use a Spotify-connected app needs Spotify's Business tier, which requires a registered, verified business.
+- **v3, taking albums out of a shuffle:** done.
+- **v4, your own files:** Spotify can't play files from your phone or iCloud, so the app would have to play those itself (realistically a native iPhone app) and hand off between Spotify and local playback at album boundaries.
+- **v5, more services:** each service has its own sign-in and player (Apple Music has MusicKit JS for the web, for example). Letting the general public use a Spotify-connected app needs Spotify's Business tier, which requires a registered, verified business.

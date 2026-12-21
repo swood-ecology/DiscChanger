@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.1 (December 21, 2026)
+
+- **× only affects the shuffle that's playing.** Skipping an album can be about the moment rather than the genre, so DiscChanger no longer remembers left-out albums for genres, your library or Spotify playlists, and no longer removes them from DiscChanger playlists. Undo still works. The "left out" count and Manage are gone, and anything v3 remembered is cleared.
+
+## v3 (December 21, 2026)
+
+- **Leave albums out.** Each album in the Album order list has a × button. It takes the album out of the current shuffle (skipping to the next album if it's the one playing) and remembers it: left out of that genre, of your library shuffles or of that Spotify playlist from now on, or taken out of a DiscChanger playlist. Undo is offered each time, and Manage lists what's left out so you can put albums back. Saved on your site, so it applies on every device.
+- **Fixed: "None of your saved albums are “jazz” any more."** Genres saved by the MusicBrainz versions were lowercase; they now match Deezer's ("Jazz"). And whenever the "Shuffle from" menu shows something different from what was saved, DiscChanger now goes with what the menu shows.
+
 ## v2.8 (December 21, 2026)
 
 - **Genres load about twice as fast or more.** Your site now looks up several albums on Deezer at once (still under Deezer's limit of about 10 requests a second) instead of waiting for each answer before asking the next, and handles 20 albums per request instead of 6. A 300-album library takes about a minute.

@@ -53,6 +53,7 @@ const state = {
   genreIndex: cachedGenres(), // genres found so far, by album
   genresLoading: false, // looking up genres
   genreProgress: null, // { done, total } while looking up
+  genresChecked: false, // genres have been looked up (or tried) since the app opened
   genreGate: false, // showing the "Finding genres" screen (first time only)
   spotifyPlaylists: null, // your Spotify playlists
   spotifyPlaylistsLoading: false,
@@ -95,8 +96,9 @@ async function boot() {
     loadLibrary(); // refresh quietly in the background
   }
 
-  // Genres came from MusicBrainz in v2.1–v2.4; clear what that saved.
-  ["genres.v2", "mbGenreList.v1", "albumGenres.v1", "mbArtistGenres.v1"].forEach((key) => store.remove(key));
+  // Clear what older versions saved and nothing uses any more: MusicBrainz
+  // genres (v2.1–v2.4) and remembered left-out albums (v3).
+  ["genres.v2", "mbGenreList.v1", "albumGenres.v1", "mbArtistGenres.v1", "exclusions"].forEach((key) => store.remove(key));
   refreshGenreList();
 
   // Find genres up front. The first time, that's a screen with a progress
@@ -134,7 +136,12 @@ function bindEvents() {
     action?.();
   });
 
-  $("shuffle-button").addEventListener("click", () => act(startShuffle));
+  $("shuffle-button").addEventListener("click", () =>
+    act(() => {
+      syncSourceFromMenu();
+      return startShuffle();
+    }),
+  );
   $("play-pause").addEventListener("click", () => act(togglePlay));
   $("prev-album").addEventListener("click", () => act(() => goToAlbum((state.session?.current ?? 0) - 1)));
   $("next-album").addEventListener("click", () => act(() => goToAlbum((state.session?.current ?? 0) + 1)));
@@ -147,9 +154,12 @@ function bindEvents() {
     }),
   );
   $("queue-list").addEventListener("click", (event) => {
+    const exclude = event.target.closest("[data-exclude-index]");
+    if (exclude) return act(() => excludeAlbum(Number(exclude.dataset.excludeIndex)));
     const button = event.target.closest("[data-album-index]");
     if (button) act(() => goToAlbum(Number(button.dataset.albumIndex)));
   });
+
 
   $("album-count").addEventListener("change", (event) => {
     state.settings.albumCount = Number(event.target.value);
@@ -375,6 +385,7 @@ async function startShuffle(button = $("shuffle-button")) {
       albumCount: source.type === "list" || source.type === "spotify" ? 0 : state.settings.albumCount,
       deviceId: state.playback?.device?.id ?? state.deviceId,
       sourceName: sourceLabel(source),
+      source,
       onStep: (text) => {
         button.textContent = text;
       },
@@ -455,20 +466,46 @@ function findSpotifyPlaylist(id) {
 }
 
 function genreAlbums(genre) {
-  const entry = state.genres?.find((item) => item.genre === genre);
+  const wanted = String(genre).toLowerCase(); // older versions saved genres in lowercase
+  const entry = state.genres?.find((item) => item.genre.toLowerCase() === wanted);
   if (!entry) return null;
   const ids = new Set(entry.albumIds);
   return eligibleAlbums((state.library?.albums ?? []).filter((album) => ids.has(album.id)), state.settings);
 }
 
+function libraryAlbums() {
+  return eligibleAlbums(state.library?.albums ?? [], state.settings);
+}
+
+// ---------------------------------------------------------------- leaving an album out
+
+// Takes album `index` out of the shuffle that's playing, and only that: there
+// can be all sorts of reasons to skip an album today, so nothing is remembered.
+async function excludeAlbum(index) {
+  const session = state.session;
+  const album = session?.albums[index];
+  if (!album) return;
+  const removed = await player.removeAlbum(session, index, state.playback?.device?.id ?? state.deviceId);
+  if (removed.wasCurrent && index < session.albums.length) expectPlayback({ albumIndex: index, isPlaying: true });
+  render();
+  const createdAt = session.createdAt;
+  showBanner(`Took “${album.name}” out of this shuffle.`, {
+    label: "Undo",
+    run: () =>
+      act(async () => {
+        if (state.session?.createdAt === createdAt) await player.restoreAlbum(state.session, removed);
+      }),
+  });
+}
+
 async function albumsForSource(source, onProgress) {
   if (source.type === "genre") {
     const albums = genreAlbums(source.genre);
-    if (!albums) throw new Error(`None of your saved albums are “${source.genre}” any more. Pick another genre.`);
+    if (!albums) throw new Error(`“${source.genre}” isn’t one of your genres right now. Pick another genre.`);
     return albums;
   }
   if (source.type === "spotify") return loadSpotifyAlbums(source.id, { fresh: true });
-  if (source.type !== "list") return eligibleAlbums(state.library?.albums ?? [], state.settings);
+  if (source.type !== "list") return libraryAlbums();
   if (!state.lists) {
     throw new Error(
       state.listsError?.unavailable ? state.listsError.message : "Your DiscChanger playlists are still loading. Try again in a moment.",
@@ -477,6 +514,40 @@ async function albumsForSource(source, onProgress) {
   const list = findList(source.id);
   if (!list) throw new Error("That DiscChanger playlist no longer exists. Pick another under Shuffle from.");
   return albumsWithTracks(list.albums, state.library?.albums ?? [], onProgress);
+}
+
+// If the saved choice isn't in its menu (a genre named differently by an older
+// version, a playlist that was deleted), switch to what the menu shows, so
+// what you see is always what plays.
+function reconcileSource() {
+  // A kind chosen in the menu but nothing in it yet: take its first item.
+  if (state.pickerKind && state.pickerKind !== "library" && currentSource().type !== state.pickerKind) {
+    pickFirstItem(state.pickerKind);
+  }
+  const source = currentSource();
+  if (source.type === "library") return;
+  const items = pickerItems(source.type);
+  if (!items?.length) return; // still loading, or nothing to choose
+  const chosen = String(source.id ?? source.genre);
+  if (items.some((item) => item.value === chosen)) return;
+  const sameName = items.find((item) => item.value.toLowerCase() === chosen.toLowerCase());
+  if (sameName) return chooseItem(source.type, sameName.value);
+  // A genre may simply not be found yet: only move on once genres have been looked up.
+  if (source.type === "genre" && (state.genresLoading || !state.genresChecked)) return;
+  chooseItem(source.type, items[0].value);
+}
+
+// Last check before shuffling: use exactly what the menu shows.
+function syncSourceFromMenu() {
+  const kind = $("source-kind").value;
+  if (kind === "library") {
+    if (currentSource().type !== "library") setSource({ type: "library" });
+    return;
+  }
+  const value = $("source-item").value;
+  if (!value) return;
+  const source = currentSource();
+  if (source.type !== kind || String(source.id ?? source.genre) !== value) chooseItem(kind, value);
 }
 
 // The "Shuffle from" menu: first what kind, then which one.
@@ -548,6 +619,7 @@ async function loadGenres({ quiet = false } = {}) {
     handleError(error, { label: "Try again", run: loadGenres });
   } finally {
     state.genresLoading = false;
+    state.genresChecked = true;
     state.genreProgress = null;
     if (state.genreGate) closeGenreGate();
     refreshGenreList();
@@ -596,6 +668,7 @@ function refreshGenreList() {
   if (!state.library) return;
   const genres = genresInLibrary(state.library.albums, state.genreIndex);
   state.genres = genres.length || !state.genresLoading ? genres : null;
+  if (currentSource().type === "genre") reconcileSource();
 }
 
 async function loadSpotifyPlaylists() {
@@ -611,6 +684,7 @@ async function loadSpotifyPlaylists() {
   } finally {
     state.spotifyPlaylistsLoading = false;
     pickFirstItem("spotify");
+    reconcileSource();
     renderListsEverywhere();
   }
 }
@@ -942,7 +1016,7 @@ function renderQueue() {
   const session = state.session;
   const list = $("queue-list");
   const current = session.current ?? 0;
-  const key = `${session.createdAt}:${current}`;
+  const key = `${session.createdAt}:${current}:${session.albums.map((album) => album.id).join(",")}`;
   if (list.dataset.key === key) return;
   list.dataset.key = key;
 
@@ -962,6 +1036,10 @@ function renderQueue() {
             <span class="queue-artist">${escapeHtml(album.artists.join(", "))}</span>
           </span>
           ${i === current ? '<span class="queue-now">Now</span>' : ""}
+        </button>
+        <button type="button" class="queue-exclude" data-exclude-index="${i}"
+          aria-label="Take ${escapeHtml(album.name)} out of this shuffle" title="Take this album out of this shuffle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z" /></svg>
         </button>
       </li>`;
     })
@@ -1032,7 +1110,7 @@ function shuffleableCount() {
   if (source.type === "list") return findList(source.id)?.albums.length ?? null;
   if (source.type === "spotify") return state.spotifyAlbums.get(source.id)?.albums?.length ?? null;
   if (source.type === "genre") return genreAlbums(source.genre)?.length ?? null;
-  return eligibleAlbums(state.library?.albums ?? [], state.settings).length;
+  return libraryAlbums().length;
 }
 
 function renderLibraryLine() {
@@ -1143,9 +1221,10 @@ async function loadAlbumLists() {
   state.listsError = null;
   renderListsEverywhere();
   try {
-    const { lists, version } = await loadLists();
+    const { lists, version, hadExclusions } = await loadLists();
     state.lists = lists;
     state.listsVersion = version;
+    if (hadExclusions) listsChanged(); // v3 remembered left-out albums; saving now clears them
   } catch (error) {
     state.listsError = error;
     // On a local test copy there's simply no storage: say so on the page, quietly.
@@ -1154,6 +1233,7 @@ async function loadAlbumLists() {
     }
   } finally {
     state.listsLoading = false;
+    reconcileSource();
     renderListsEverywhere();
   }
 }

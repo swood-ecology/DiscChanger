@@ -33,7 +33,10 @@ export default async (request) => {
 
   if (request.method === "GET") {
     const entry = await store.getWithMetadata(key, { type: "json" });
-    return json({ lists: entry?.data?.lists ?? [], version: entry?.etag ?? null });
+    const reply = { lists: entry?.data?.lists ?? [], version: entry?.etag ?? null };
+    // v3 also saved left-out albums here. Say so, so the page saves once and they're gone.
+    if (entry?.data?.exclusions && Object.keys(entry.data.exclusions).length) reply.exclusions = entry.data.exclusions;
+    return json(reply);
   }
 
   if (request.method === "PUT") {
