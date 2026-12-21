@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.3 (December 21, 2026)
+
+- **Patient with a busy MusicBrainz.** MusicBrainz often turns requests away when it's overloaded, which a web page can see as a failed connection. DiscChanger now waits a little longer each time and keeps trying, shows "MusicBrainz is busy, so DiscChanger is waiting" instead of an error, and if it stays busy for minutes, pauses and carries on by itself later. Genres found so far are always kept.
+
 ## v2.2 (December 21, 2026)
 
 - New opening line on the start and sign-in screens: "Listen to albums, like you used to." The explanation of the "DiscChanger now playing" playlist moved to small print by the Shuffle button, shown until your first shuffle.

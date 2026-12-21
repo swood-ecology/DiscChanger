@@ -1,4 +1,4 @@
-# DiscChanger (v2.2)
+# DiscChanger (v2.3)
 
 Plays albums in random order, each one from first track to last. Shuffle the albums saved in your Spotify library, just one genre of them, a DiscChanger playlist (a list of albums you make in the app), or one of your Spotify playlists.
 
@@ -128,7 +128,8 @@ Each person needs Spotify Premium to control playback.
 - **DiscChanger playlists say they only work at your site's address**: you're on a local copy (see step 2), or the site was published by dragging a folder instead of from GitHub.
 - **DiscChanger playlists won't load on the live site**: in Netlify, open your project's **Logs → Functions → lists** to see what went wrong.
 - **A genre seems to be missing albums**: genres come from MusicBrainz, where some albums and artists (and many "Various Artists" compilations) have none, or are filed under a related genre.
-- **“MusicBrainz is busy or can’t be reached”**: the look-up stopped partway. Albums found so far are kept; choose the genre option again later to carry on.
+- **“MusicBrainz is busy, so DiscChanger is waiting”**: MusicBrainz is often overloaded and turns requests away for a while. DiscChanger waits a little longer each time and tries again, as MusicBrainz asks. If it stays busy for several minutes, DiscChanger pauses, keeps the genres found so far, and carries on by itself a few minutes later (or when you choose the genre option again).
+- **Genres never get going on one network but work on another**: some work and school networks block MusicBrainz. Let it run once from home or on your phone's mobile data; after that the genres are saved on your site and every device has them.
 
 ## Next versions
 

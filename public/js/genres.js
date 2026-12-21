@@ -16,6 +16,7 @@ import { store } from "./storage.js";
 
 const MUSICBRAINZ = "https://musicbrainz.org/ws/2";
 const SPACING_MS = 1100; // a little over one request per second
+const GIVE_UP_AFTER_MS = 5 * 60 * 1000; // keep retrying one request this long before pausing
 const INDEX_KEY = "albumGenres.v1"; // album ID → { g: [genres], src, t }
 const ARTISTS_KEY = "mbArtistGenres.v1"; // artist name → { g, t }
 const GENRE_LIST_KEY = "mbGenreList.v1";
@@ -51,8 +52,19 @@ export function genresInLibrary(albums, index) {
 
 // Finds genres for every album that doesn't have them yet. Calls
 // onUpdate(index, { done, total }) every few albums, so the page can show
-// genres as they come in.
-export async function findGenres(albums, onUpdate) {
+// genres as they come in, and onWaiting(true/false) while MusicBrainz is busy
+// and DiscChanger is waiting to try again.
+export async function findGenres(albums, onUpdate, onWaiting) {
+  reportWaiting = onWaiting ?? null;
+  try {
+    return await findGenresNow(albums, onUpdate);
+  } finally {
+    reportWaiting?.(false);
+    reportWaiting = null;
+  }
+}
+
+async function findGenresNow(albums, onUpdate) {
   const index = cachedGenreIndex();
 
   // Pick up what your other devices already found.
@@ -72,7 +84,10 @@ export async function findGenres(albums, onUpdate) {
   onUpdate?.(index, { done: 0, total: todo.length });
   if (todo.length === 0) return index;
 
-  const genreNames = await genreList().catch(() => new Set());
+  const genreNames = await genreList().catch((error) => {
+    if (error instanceof MusicBrainzError) throw error; // MusicBrainz is down: pause now
+    return new Set();
+  });
   const artists = store.get(ARTISTS_KEY, {});
   let unsaved = {};
 
@@ -199,36 +214,50 @@ async function genreList() {
 // ---------------------------------------------------------------- talking to MusicBrainz
 
 let nextRequestAt = 0;
+let reportWaiting = null;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// One request at a time, at most about one per second, backing off when
-// MusicBrainz says it's busy.
+// One request at a time, a little over a second apart. MusicBrainz is often
+// overloaded and then answers "busy" (503), which a web page usually sees as
+// a failed connection. Either way, wait a little longer each time and try
+// again, as MusicBrainz asks; only after several minutes of no luck, pause.
 async function musicBrainz(path, params = {}, { asText = false } = {}) {
   const url = new URL(MUSICBRAINZ + path);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
   url.searchParams.set("fmt", asText ? "txt" : "json");
 
-  for (let attempt = 0; attempt < 4; attempt++) {
+  let failures = 0;
+  const startedAt = Date.now();
+  for (;;) {
     const wait = nextRequestAt - Date.now();
     if (wait > 0) await sleep(wait);
     nextRequestAt = Date.now() + SPACING_MS;
 
-    let response;
+    let response = null;
     try {
       response = await fetch(url);
     } catch {
-      nextRequestAt = Date.now() + 3000;
-      continue;
+      response = null; // a "busy" answer without the headers browsers need looks like this
     }
-    if (response.status === 503 || response.status === 429) {
-      nextRequestAt = Date.now() + 5000 * (attempt + 1);
-      continue;
+
+    if (response?.ok) {
+      if (failures) reportWaiting?.(false);
+      return asText ? response.text() : response.json();
     }
-    if (response.status === 404) return null;
-    if (!response.ok) throw new MusicBrainzError(`MusicBrainz returned an error (${response.status}).`);
-    return asText ? response.text() : response.json();
+    if (response?.status === 404 || response?.status === 400) return null; // not there, or a search it can't run
+    if (response && response.status !== 429 && response.status < 500) {
+      throw new MusicBrainzError(`MusicBrainz returned an error (${response.status}).`);
+    }
+
+    failures++;
+    reportWaiting?.(true);
+    if (Date.now() - startedAt > GIVE_UP_AFTER_MS) {
+      throw new MusicBrainzError("MusicBrainz has been too busy to answer for a few minutes.");
+    }
+    const retryAfter = Number(response?.headers.get("Retry-After")) * 1000 || 0;
+    const backoff = Math.min(15_000, 2000 * 2 ** Math.min(failures - 1, 3)); // 2, 4, 8, then 15 seconds
+    nextRequestAt = Date.now() + Math.min(60_000, Math.max(backoff, retryAfter));
   }
-  throw new MusicBrainzError("MusicBrainz is busy or can’t be reached right now. DiscChanger will carry on finding genres next time.");
 }
 
 // ---------------------------------------------------------------- matching helpers

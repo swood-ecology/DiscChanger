@@ -10,7 +10,7 @@ import {
   LIBRARY_MAX_AGE_MS,
   searchSpotifyAlbums,
 } from "./library.js";
-import { cachedGenreIndex, findGenres, genresInLibrary } from "./genres.js";
+import { cachedGenreIndex, findGenres, genresInLibrary, MusicBrainzError } from "./genres.js";
 import { fetchMyPlaylists, fetchPlaylistAlbums } from "./spotifyPlaylists.js";
 import { eligibleAlbums, locateAlbum, shuffled, trackNumberInAlbum } from "./shuffle.js";
 import { listAlbum, matchesQuery } from "./albums.js";
@@ -53,6 +53,8 @@ const state = {
   genreIndex: cachedGenreIndex(), // album ID → { g: [genres] }
   genresLoading: false, // looking up genres on MusicBrainz
   genreProgress: null, // { done, total } while looking up
+  genreWaiting: false, // MusicBrainz is busy; waiting to try again
+  genresPausedUntil: 0, // MusicBrainz was busy for minutes; trying again at this time
   genresError: null,
   spotifyPlaylists: null, // your Spotify playlists
   spotifyPlaylistsLoading: false,
@@ -504,23 +506,42 @@ function pickerItems(kind) {
 
 // Genres come from MusicBrainz, looked up in the background. The menu fills
 // in as they're found; albums looked up before are known straight away.
+let genreRetryTimer = null;
+
 async function loadGenres() {
   if (state.genresLoading || !state.library) return;
+  clearTimeout(genreRetryTimer);
   state.genresLoading = true;
   state.genresError = null;
+  state.genresPausedUntil = 0;
   render();
   try {
-    await findGenres(state.library.albums, (index, progress) => {
-      state.genreIndex = index;
-      state.genreProgress = progress.total ? progress : null;
-      refreshGenreList();
-      pickFirstItem("genre");
-      render();
-    });
+    await findGenres(
+      state.library.albums,
+      (index, progress) => {
+        state.genreIndex = index;
+        state.genreProgress = progress.total ? progress : null;
+        refreshGenreList();
+        pickFirstItem("genre");
+        render();
+      },
+      (waiting) => {
+        state.genreWaiting = waiting;
+        renderLibraryLine();
+      },
+    );
   } catch (error) {
-    state.genresError = error;
-    handleError(error, { label: "Try again", run: loadGenres });
+    if (error instanceof MusicBrainzError) {
+      // MusicBrainz has been busy for a while: pause quietly and carry on later.
+      // Everything found so far is saved.
+      state.genresPausedUntil = Date.now() + 3 * 60 * 1000;
+      genreRetryTimer = setTimeout(loadGenres, 3 * 60 * 1000);
+    } else {
+      state.genresError = error;
+      handleError(error, { label: "Try again", run: loadGenres });
+    }
   } finally {
+    state.genreWaiting = false;
     state.genresLoading = false;
     state.genreProgress = null;
     refreshGenreList();
@@ -981,7 +1002,12 @@ function renderLibraryLine() {
   const parts = [];
   let link = null;
 
-  if (kind === "genre" && state.genreProgress) {
+  if (kind === "genre" && state.genresPausedUntil > Date.now()) {
+    parts.push("MusicBrainz is too busy to answer right now. DiscChanger will try again in a few minutes and keeps the genres it has found.");
+  } else if (kind === "genre" && state.genreWaiting) {
+    const done = state.genreProgress ? ` ${state.genreProgress.done} of ${countText(state.genreProgress.total, "album")} done.` : "";
+    parts.push(`MusicBrainz is busy, so DiscChanger is waiting a moment before asking again.${done}`);
+  } else if (kind === "genre" && state.genreProgress) {
     const { done, total } = state.genreProgress;
     parts.push(`Finding genres on MusicBrainz: ${done} of ${countText(total, "album")}. Genres fill in as they’re found.`);
   }
