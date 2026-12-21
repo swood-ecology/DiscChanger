@@ -53,6 +53,7 @@ const state = {
   genreIndex: cachedGenres(), // genres found so far, by album
   genresLoading: false, // looking up genres
   genreProgress: null, // { done, total } while looking up
+  genreGate: false, // showing the "Finding genres" screen (first time only)
   spotifyPlaylists: null, // your Spotify playlists
   spotifyPlaylistsLoading: false,
   spotifyPlaylistsError: null,
@@ -94,16 +95,25 @@ async function boot() {
     loadLibrary(); // refresh quietly in the background
   }
 
-  showView("main");
-  route();
-  setInterval(updateProgress, 1000);
-
-  loadAlbumLists();
   // Genres came from MusicBrainz in v2.1–v2.4; clear what that saved.
   ["genres.v2", "mbGenreList.v1", "albumGenres.v1", "mbArtistGenres.v1"].forEach((key) => store.remove(key));
   refreshGenreList();
+
+  // Find genres up front. The first time, that's a screen with a progress
+  // bar (it closes by itself if another device already found them); after
+  // that, only newly saved albums, with a small bar on the main page.
+  const firstTime = state.library.albums.length > 0 && !state.library.albums.some((album) => state.genreIndex.albums[album.id]);
+  if (firstTime) {
+    openGenreGate();
+  } else {
+    showView("main");
+    route();
+  }
+  setInterval(updateProgress, 1000);
+  loadAlbumLists();
+  loadGenres({ quiet: true });
+
   const source = currentSource();
-  if (source.type === "genre") loadGenres(); // also picks up albums saved since last time
   if (source.type === "spotify") {
     loadSpotifyPlaylists();
     loadSpotifyAlbums(source.id).catch(() => {});
@@ -115,6 +125,9 @@ function bindEvents() {
   $("sign-out").addEventListener("click", signOutAndReload);
 
   $("banner-close").addEventListener("click", hideBanner);
+  $("loading-skip").addEventListener("click", () => {
+    closeGenreGate();
+  });
   $("banner-action").addEventListener("click", () => {
     const action = bannerAction;
     hideBanner();
@@ -507,7 +520,8 @@ function pickerItems(kind) {
 // menu fills in as they arrive. Albums looked up before are known straight away.
 let genreRetryTimer = null;
 
-async function loadGenres() {
+// `quiet`: started automatically, so don't complain about a local test copy.
+async function loadGenres({ quiet = false } = {}) {
   if (state.genresLoading || !state.library) return;
   clearTimeout(genreRetryTimer);
   state.genresLoading = true;
@@ -516,13 +530,16 @@ async function loadGenres() {
     await findGenres(state.library.albums, (known, progress) => {
       state.genreIndex = known;
       state.genreProgress = progress.total ? progress : null;
+      if (state.genreGate) renderGenreGate();
       refreshGenreList();
       pickFirstItem("genre");
       render();
     });
   } catch (error) {
     if (error instanceof ListsError && error.unavailable) {
-      showBanner("Genres are looked up by your Netlify site, so they only work at your site’s web address, not on a copy running on this computer.");
+      if (!quiet) {
+        showBanner("Genres are looked up by your Netlify site, so they only work at your site’s web address, not on a copy running on this computer.");
+      }
       return;
     }
     if (error instanceof GenreLookupError) {
@@ -532,10 +549,47 @@ async function loadGenres() {
   } finally {
     state.genresLoading = false;
     state.genreProgress = null;
+    if (state.genreGate) closeGenreGate();
     refreshGenreList();
     pickFirstItem("genre");
     render();
   }
+}
+
+// The first-time "Finding genres" screen, reusing the library loading screen.
+function openGenreGate() {
+  state.genreGate = true;
+  stopPolling();
+  $("loading-title").textContent = "Finding genres";
+  $("loading-skip-line").hidden = false;
+  showView("loading");
+  renderGenreGate();
+}
+
+function renderGenreGate() {
+  const progress = state.genreProgress;
+  $("loading-text").textContent = progress
+    ? `${progress.done} of ${countText(progress.total, "album")}. Genres come from Deezer, and this only happens once.`
+    : "Looking up your albums’ genres…";
+  $("loading-meter").style.width = progress ? `${Math.round((progress.done / progress.total) * 100)}%` : "0%";
+}
+
+function closeGenreGate() {
+  state.genreGate = false;
+  $("loading-skip-line").hidden = true;
+  $("loading-title").textContent = "Reading your library";
+  showView("main");
+  route();
+}
+
+// The small bar on the main page while genres load in the background.
+function renderGenreStatus() {
+  const progress = state.genreProgress;
+  const show = Boolean(state.genresLoading && progress?.total && !state.genreGate);
+  $("genre-status").hidden = !show;
+  if (!show) return;
+  $("genre-status-text").textContent = `Finding genres: ${progress.done} of ${countText(progress.total, "album")}.`;
+  $("genre-meter").style.width = `${Math.round((progress.done / progress.total) * 100)}%`;
 }
 
 function refreshGenreList() {
@@ -799,6 +853,7 @@ function render() {
   }
   renderSettings();
   renderLibraryLine();
+  renderGenreStatus();
   renderDeviceButton();
   renderBusy();
 }
@@ -986,10 +1041,6 @@ function renderLibraryLine() {
   const parts = [];
   let link = null;
 
-  if (kind === "genre" && state.genreProgress) {
-    const { done, total } = state.genreProgress;
-    parts.push(`Finding genres: ${done} of ${countText(total, "album")}. Genres fill in as they’re found.`);
-  }
   if (kind !== source.type) {
     // A kind was chosen but nothing in it yet; the menu says why.
   } else if (source.type === "genre") {

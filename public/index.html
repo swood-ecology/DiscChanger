@@ -66,9 +66,13 @@
       </section>
 
       <section class="view view-narrow" id="view-loading" hidden>
-        <h1 class="display">Reading your library</h1>
+        <h1 class="display" id="loading-title">Reading your library</h1>
         <p class="lede" id="loading-text">Getting your saved albums from Spotify…</p>
         <div class="meter"><div class="meter-fill" id="loading-meter"></div></div>
+        <p class="fine loading-skip" id="loading-skip-line" hidden>
+          <button type="button" class="link-button" id="loading-skip">Skip for now and start listening</button>
+          (genres keep loading in the background)
+        </p>
       </section>
 
       <section class="view" id="view-main" hidden>
@@ -172,6 +176,10 @@
               <input type="checkbox" id="include-singles" />
               <span>Include singles and EPs</span>
             </label>
+          </div>
+          <div class="genre-status" id="genre-status" hidden>
+            <p class="fine" id="genre-status-text"></p>
+            <div class="meter meter-thin"><div class="meter-fill" id="genre-meter"></div></div>
           </div>
           <button type="button" class="button" id="shuffle-button">Shuffle albums</button>
           <p class="fine library-line">
@@ -306,7 +314,7 @@
     </dialog>
 
     <footer class="footer">
-      DiscChanger v2.6. Music, album art and album details come from
+      DiscChanger v2.7. Music, album art and album details come from
       <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a>. Genres come from
       <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a>.
     </footer>

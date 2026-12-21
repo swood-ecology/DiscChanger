@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.7 (December 21, 2026)
+
+- **Genres load up front, with a progress bar.** The first time you open DiscChanger, a "Finding genres" screen follows "Reading your library" and shows how far along it is, so the genre menu is ready when you get to it. You can skip it and start listening; genres keep loading in the background.
+- After the first time, newly saved albums are looked up when the app opens, with a small progress bar under "Shuffle from".
+
 ## v2.6 (December 21, 2026)
 
 - **Genres now come from Deezer.** MusicBrainz was slow (one request a second), often too busy to answer, and missing many albums. Deezer's public catalog matches albums exactly by barcode, allows about ten requests a second, and gives each album broad genres like Pop, Rock, Jazz or Soul & Funk. Your library is covered in about two minutes.

@@ -13,7 +13,7 @@ import { store } from "./storage.js";
 
 const CACHE_KEY = "albumGenres.deezer.v1"; // { albums: { id: { g: [genres], t } } }
 const LOOK_AGAIN_AFTER_MS = 30 * 24 * 60 * 60 * 1000; // albums Deezer didn't know: try again after 30 days
-const BATCH = 12;
+const BATCH = 6; // small batches keep the progress bar moving smoothly
 const CHRISTMAS = /christmas|xmas|holiday|noël|noel|navidad|weihnacht/i;
 
 export class GenreLookupError extends Error {
